@@ -22,8 +22,15 @@ _index_lock = threading.Lock()
 _materials_cache: dict = {}
 
 
+FIRST_WORD = {"áo": "fashion", "quần": "fashion", "váy": "fashion", "đầm": "fashion",
+              "giày": "shoes", "dép": "shoes", "sneaker": "shoes", "túi": "bags", "balo": "bags"}
+
+
 def group_of(category) -> str | None:
-    return GROUPS.get(norm(category)) if category else None
+    if not category:
+        return None
+    key = norm(category)
+    return GROUPS.get(key) or FIRST_WORD.get(key.split(" ")[0])
 
 
 def round_price(x: float) -> float:
@@ -133,13 +140,14 @@ def trim(logs: list) -> list:
     return [x for x in logs if lo <= x <= hi]
 
 
-def _peers(live_db, product: dict) -> list:
+def _peers(live_db, product: dict, min_n: int) -> list:
     cat = category_of(product)
     if not cat:
         return []
-    me, my_shop = product.get("_id"), product.get("shop_id")
-    items = platform_index(live_db)["cat"].get((kind(product), cat), [])
-    return [it for it in items if it[0] != me and (not my_shop or it[1] != my_shop)]
+    me, my_shop, index, k = product.get("_id"), product.get("shop_id"), platform_index(live_db), kind(product)
+    others = lambda items: [it for it in items if it[0] != me and (not my_shop or it[1] != my_shop)]
+    items, group = others(index["cat"].get((k, cat), [])), group_of(cat)
+    return items if len(items) >= min_n or not group else others(index["group"].get((k, group), []))
 
 
 def _empty(state: str, n: int = 0) -> dict:
@@ -151,7 +159,8 @@ def position(live_db, product: dict, price: float | None) -> dict:
         return _empty("seller_missing")
     params = text_rules.price_params()
     factor = text_rules.material_price_factor(text_rules.materials_of(product))
-    logs = trim(sorted(math.log(it[2] / text_rules.material_price_factor(it[3])) for it in _peers(live_db, product)))
+    peers = _peers(live_db, product, params["min_peers"])
+    logs = trim(sorted(math.log(it[2] / text_rules.material_price_factor(it[3])) for it in peers))
     n = len(logs)
     if n < params["min_peers"]:
         return _empty("not_applicable", n)
