@@ -19,7 +19,16 @@
     "Giày dép": "shoes",
     "Phụ kiện": "accessories",
     "Trang sức": "accessories",
-    "Áo quần bóng đá": "sport"
+    "Áo quần bóng đá": "sport",
+    "Áo kiểu": "fashion",
+    "Áo dài": "fashion",
+    "Áo da": "fashion",
+    "Set Áo Quần": "fashion",
+    "Đồ bộ": "fashion",
+    "Đồ ngủ": "fashion",
+    "Sneaker": "shoes",
+    "Giày cao gót": "shoes",
+    "Thắt Lưng": "accessories"
   },
   "tiki23": {
     "men_bags": "bags",

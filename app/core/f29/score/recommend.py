@@ -125,10 +125,11 @@ def _price_recs(price: Dict[str, Any]) -> List[Dict[str, Any]]:
         return []
     ev = price["evidence"]
     band = f"vùng phổ biến {num(ev['p10'])}–{num(ev['p90'])} đ của {ev['n']} sản phẩm tương đồng"
-    if ev["pct"] > HIGH_PCT and not ev["reasons"]:
-        return [make("price", "price", "price", "Giá cao chưa có lý do", f"Giá cao hơn {band}",
-                     "Nêu rõ lý do giá trong mô tả: cách làm (làm tay, chạm khắc), kích thước, xuất xứ hoặc bảo hành",
-                     "description", 0.0, "rule", ev)]
+    if ev["pct"] > 50:
+        return [make("price", "price", "price", "Giá cao hơn phần lớn sản phẩm tương đồng",
+                     f"Giá đắt hơn {ev['pct']:.0f}% sản phẩm tương đồng, {band}",
+                     "Xem lại giá. Nếu giá cao vì làm tay, chất liệu hay kích thước, ghi rõ trong mô tả để khách hiểu",
+                     "price", 0.0, "rule", ev)]
     if ev["pct"] < 100 - HIGH_PCT:
         return [make("info", "price_low", "price", "Giá thấp bất thường", f"Giá thấp hơn {band}",
                      "Kiểm tra lại giá có nhập nhầm không", "price", 0.0, "rule", ev)]
@@ -136,10 +137,11 @@ def _price_recs(price: Dict[str, Any]) -> List[Dict[str, Any]]:
 
 
 def _check_recs(checks: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
-    recs = []
+    recs, seen = [], set()
     for c in checks:
-        if c.get("mode") != "live" or c.get("severity") not in ("block", "warn"):
+        if c.get("mode") != "live" or c.get("severity") not in ("block", "warn") or c["action"] in seen:
             continue
+        seen.add(c["action"])
         block = c["severity"] == "block"
         method = "rule" if c.get("model_version") == "rule" else "ml_unvalidated"
         recs.append(make("blocker" if block else "info", c["id"], c["pillar"], "Chặn" if block else "Cảnh báo",
@@ -148,8 +150,8 @@ def _check_recs(checks: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
 
 
 def sort_recs(recs: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
-    return sorted(recs, key=lambda r: (r["kind"] != "blocker", "check" not in r.get("evidence", {}),
-                                       -r["gain_points"] / r["effort"], METHOD_RANK[r["method"]]))
+    return sorted(recs, key=lambda r: (r["kind"] != "blocker", -r["gain_points"] / r["effort"],
+                                       "check" not in r.get("evidence", {}), METHOD_RANK[r["method"]]))
 
 
 def build(result: Dict[str, Any], image: Dict[str, Any], queries: List[Dict[str, Any]],
@@ -158,6 +160,6 @@ def build(result: Dict[str, Any], image: Dict[str, Any], queries: List[Dict[str,
     category = result["search"]["category"]
     recs = [*_blocker_recs(result), *_check_recs(result.get("checks") or []), *tag_recs(tags, queries),
             *search_recs(tags, queries, zero_result, category),
-            *image_recs(image, category), *description_recs(desc, result["blockers"], category),
+            *image_recs(image), *description_recs(desc, result["blockers"], category),
             *review_recs(factor(result, "review")), *_price_recs(factor(result, "price"))]
     return sort_recs(recs)

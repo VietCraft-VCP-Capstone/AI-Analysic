@@ -7,7 +7,7 @@ from bson import ObjectId
 from app.api.v1._live import LOC_SP_THAT
 from app.core.f29 import constants
 from app.core.f29.constants import LABELS, MIN_CATEGORY_SAMPLE, desc_words, review_score
-from app.core.f29.score.price import HIGH_PCT, category_of, price_sub
+from app.core.f29.score.price import category_of, price_sub
 from app.core.f29.score.scoring import DESC_INFO, normalize_image
 from app.core.f29.score.text_rules import has_material, material_conflict, mentions
 
@@ -85,7 +85,7 @@ def image_row(analysis: Dict[str, Any], median_images: float, in_category: bool 
     if state == "technical_failure":
         return _row("image", state, None, "heuristic", "Không tải được ảnh, tạm không tính mục này", evidence)
     target = max(median_images, 1)
-    reason = f"Có {useful} ảnh đạt, sản phẩm cùng loại thường có {target:g} ảnh"
+    reason = f"Có {useful} ảnh đạt"
     if unanalyzed:
         reason += f" ({unanalyzed} ảnh chưa phân tích được, tạm tính theo đường dẫn)"
     evidence.update(target=target, median=median_images, in_category=in_category)
@@ -117,21 +117,19 @@ def tags_row(approved: int, pending: int, queries: List[Dict[str, Any]], method:
     share = sum(q["searches"] for q in queries if q["covered"]) * 100 / total if total else None
     sub = has_tag if share is None else 0.5 * has_tag + 0.5 * share
     reason = f"{approved} tag đã duyệt"
-    if share is not None:
-        reason += f", phủ {share:.0f}% lượt tìm trong danh mục"
     return _row("tags", "scored", sub, method, reason,
                 {"approved": approved, "pending": pending, "coverage": None if share is None else round(share, 1)})
 
 
 def review_row(n_good: int, n: int, p0: float, m: float) -> Dict[str, Any]:
     if n == 0:
-        return _row("review", "scored", review_score(0, 0, p0, m), "rule",
-                    "Chưa có đánh giá, tạm tính bằng tỉ lệ đánh giá tốt chung của sàn", {"good": 0, "total": 0, "p0": p0, "m": m})
+        return _row("review", "not_applicable", None, "rule",
+                    "Chưa có đánh giá nên chưa tính mục này", {"good": 0, "total": 0, "p0": p0, "m": m})
     return _row("review", "scored", review_score(n_good, n, p0, m), "rule",
                 f"{n_good}/{n} đánh giá tốt", {"good": n_good, "total": n, "p0": p0, "m": m})
 
 
-def price_reason(pct: float, n: int, factor: float = 1.0, reasons=()) -> str:
+def price_reason(pct: float, n: int, factor: float = 1.0) -> str:
     if pct < 0.5:
         text = f"Rẻ nhất trong {n} sản phẩm cùng loại"
     elif pct > 99.5:
@@ -142,8 +140,6 @@ def price_reason(pct: float, n: int, factor: float = 1.0, reasons=()) -> str:
         text = f"Đắt hơn {pct:.0f}% trong {n} sản phẩm cùng loại"
     if factor != 1.0:
         text += ", đã quy đổi theo chất liệu"
-    if pct > HIGH_PCT:
-        text += ", có nêu lý do giá" if reasons else ", chưa nêu lý do giá cao"
     return text
 
 
@@ -155,7 +151,7 @@ def price_row(pos: Dict[str, Any], reasons=()) -> Dict[str, Any]:
         return _row("price", state, None, "rule", "Chưa đủ sản phẩm cùng loại để so giá", {"peers": pos["n"]})
     evidence = {k: pos[k] for k in ("pct", "n", "factor", "confidence", "p10", "p90")} | {"reasons": list(reasons)}
     return _row("price", "scored", price_sub(pos["pct"], reasons, pos["confidence"]), "rule",
-                price_reason(pos["pct"], pos["n"], pos["factor"], reasons), evidence)
+                price_reason(pos["pct"], pos["n"], pos["factor"]), evidence)
 
 
 REASONS = {

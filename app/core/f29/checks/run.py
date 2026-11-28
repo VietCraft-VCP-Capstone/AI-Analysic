@@ -139,10 +139,13 @@ def versions() -> dict:
     return dict(ARTIFACTS)
 
 
+STAMPED = ("constants.py", "paths.py", "models", "data", "score", "checks", "shared")
+
+
 @cache
 def stamp() -> str:
     h = hashlib.md5()
-    files = [*MODELS.rglob("*"), *F29.rglob("*.py")]
+    files = [p for name in STAMPED for p in ([F29 / name] if name.endswith(".py") else (F29 / name).rglob("*"))]
     for p in sorted({p for p in files if p.is_file() and p.suffix != ".md" and "__pycache__" not in p.parts}):
         h.update(p.relative_to(F29).as_posix().encode())
         h.update(p.read_bytes())
