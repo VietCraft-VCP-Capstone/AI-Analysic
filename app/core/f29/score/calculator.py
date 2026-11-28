@@ -22,7 +22,7 @@ from app.core.f29.score.peers import peer_values
 from app.core.f29.score.factors import price_reasons
 from app.core.f29.score.price import category_of, product_price
 from app.core.f29.score.recommend import build_warnings, todos_of, warnings_of
-from app.core.f29.shared import image_fetch
+from app.core.f29.shared import embedder, image_fetch
 from app.core.f29.shared.embedder import MODEL_ID as SIGLIP_ID
 
 VN_TZ = ZoneInfo("Asia/Ho_Chi_Minh")
@@ -244,7 +244,8 @@ class HealthScoreCalculator:
         result["todos"] = todos_of(result["recommendations"])
         result["warnings"] = warnings_of(result["recommendations"])
         retry = any(img is None and image_fetch.allowed(url) for url, (img, _) in loaded.items())
-        result["incomplete"] = retry or any(c["id"].endswith(":error") for c in checks)
+        no_model = bool(urls) and not embedder.available()
+        result["incomplete"] = retry or no_model or any(c["id"].endswith(":error") for c in checks)
         return result
 
     def save(self, result: Optional[Dict[str, Any]]) -> Optional[str]:

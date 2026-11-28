@@ -91,28 +91,30 @@ def _per_image(image: Dict[str, Any]) -> List[Dict[str, Any]]:
     return recs
 
 
-def _coverage(image: Dict[str, Any], category: Optional[str]) -> Dict[str, Any]:
+def _coverage(image: Dict[str, Any]) -> Dict[str, Any]:
     ev = image["evidence"]
-    where = scope(category, ev["in_category"])
-    why = f"Thêm ảnh khác góc: bạn có {ev['useful']} ảnh đạt, sản phẩm {where} thường có {ev['median']:g} ảnh"
+    why = f"Bạn có {ev['useful']} ảnh đạt. Thêm ảnh chụp góc khác sẽ tăng điểm Ảnh"
     return make("image", "coverage", "images", "Thêm ảnh khác góc", why,
                 "Chụp thêm ảnh khác góc của sản phẩm", "images", scoring.gain(image, ev["useful"] + 1), "heuristic",
                 {"useful": ev["useful"], "median": ev["median"]})
 
 
-def image_recs(image: Dict[str, Any], category: Optional[str]) -> List[Dict[str, Any]]:
+def image_recs(image: Dict[str, Any]) -> List[Dict[str, Any]]:
     if image["state"] != "scored":
         return []
     recs = _per_image(image)
-    if image["evidence"]["useful"] < image["evidence"]["median"]:
-        recs.append(_coverage(image, category))
+    if scoring.gain(image, image["evidence"]["useful"] + 1) >= 0.1:
+        recs.append(_coverage(image))
     return recs
 
 
 def review_recs(review: Dict[str, Any]) -> List[Dict[str, Any]]:
+    ev = review["evidence"]
+    if review["state"] == "not_applicable" and ev.get("total") == 0:
+        return [make("info", "review", "review", "Thêm đánh giá tốt", "Chưa có đánh giá nào",
+                     "Mời khách đã mua để lại đánh giá", "review", 0.0, "rule")]
     if review["state"] != "scored" or review["points"] >= review["weight"]:
         return []
-    ev = review["evidence"]
     why = f"Có {ev['good']}/{ev['total']} đánh giá tốt, mỗi đánh giá tốt thêm sẽ nâng điểm"
     gain = scoring.gain(review, review_score(ev["good"] + 1, ev["total"] + 1, ev["p0"], ev["m"]))
     return [make("info", "review", "review", "Thêm đánh giá tốt", why,
@@ -121,13 +123,14 @@ def review_recs(review: Dict[str, Any]) -> List[Dict[str, Any]]:
 
 def tag_recs(tags: Dict[str, Any], queries: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
     ev = tags["evidence"]
-    if ev["approved"]:
+    gain = scoring.gain(tags, ev["approved"] + 1)
+    if ev["approved"] and gain < 0.1:
         return []
-    gain = scoring.gain(tags, 1)
-    why = "Chưa có tag đã duyệt"
+    why = f"Có {ev['approved']} tag đã duyệt, thêm tag đúng sản phẩm sẽ tăng điểm" if ev["approved"] else "Chưa có tag đã duyệt"
     if ev["pending"]:
         why += f", còn {ev['pending']} tag đang chờ duyệt"
-    action = "Chọn ít nhất 1 tag có sẵn của sàn" + (" (tag bạn tự tạo phải chờ admin duyệt mới được tính)" if ev["pending"] else "")
+    action = ("Chọn thêm tag có sẵn của sàn đúng với sản phẩm" if ev["approved"] else "Chọn ít nhất 1 tag có sẵn của sàn")
+    action += " (tag bạn tự tạo phải chờ admin duyệt mới được tính)" if ev["pending"] else ""
     return [make("info", "tags", "tags", "Thêm tag", why, action, "tags", gain, tags["method"])]
 
 
