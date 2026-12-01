@@ -7,6 +7,9 @@ def _num(x: float) -> str:
 
 REVIEW_KEY = "review"
 REVIEW_BLAME = "mục Đánh giá thay đổi vì có đánh giá mới hoặc sản phẩm cùng loại thay đổi."
+TAG_KEY = "tags"
+TAG_WHY = "danh sách từ khóa cơ hội được cập nhật theo nhu cầu tìm kiếm và thị trường mỗi ngày."
+PEER_WHY = "các sản phẩm cùng loại trên sàn thay đổi."
 
 
 def _points(doc: Dict[str, Any]) -> Dict[str, float]:
@@ -36,7 +39,8 @@ def _biggest_change(prev: Dict[str, Any], result: Dict[str, Any]) -> Optional[st
 def _market_blame(key: str, result: Dict[str, Any]) -> str:
     if key == REVIEW_KEY:
         return REVIEW_BLAME
-    return f"mục {_labels(result).get(key, key)} thay đổi vì các sản phẩm cùng loại trên sàn thay đổi."
+    why = TAG_WHY if key == TAG_KEY else PEER_WHY
+    return f"mục {_labels(result).get(key, key)} thay đổi vì {why}"
 
 
 def explain(prev: Optional[Dict[str, Any]], result: Dict[str, Any]) -> Optional[Dict[str, Any]]:

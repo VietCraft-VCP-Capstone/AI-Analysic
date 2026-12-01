@@ -13,8 +13,16 @@ TREE: dict = json.loads((DATA / "category_tree.json").read_text("utf-8"))
 TYPES: list[str] = list(TREE["types"])
 PARENT: dict[str, str] = {t: v["parent"] for t, v in TREE["types"].items()}
 GROUPS: set[str] = set(PARENT.values())
-TRAINED: frozenset[str] = frozenset(t for t in TREE["tikifashion"].values() if t)
+TRAINED: frozenset[str] = frozenset(t for t in TREE["tikifashion"].values() if t) | frozenset(TREE.get("learned_extra", ()))
 VC: dict[str, str | None] = {k.lower(): v for k, v in TREE["vc_category"].items()}
+
+
+def members(code: str) -> set[str]:
+    return {t for t, p in PARENT.items() if p == code} or {code}
+
+
+def is_trained(code: str | None) -> bool:
+    return bool(code) and members(code) <= TRAINED
 
 
 def vc_type(category_name: str | None) -> str | None:
@@ -115,11 +123,11 @@ def category_name(product: dict) -> str | None:
 
 def _declared(category) -> str | None:
     t = vc_type(category)
-    return t if t in IDX else None
+    return t if t in IDX or t in GROUPS else None
 
 
 def _allowed(t: str, img, txt) -> bool:
-    in_scope = t in TRAINED
+    in_scope = is_trained(t)
     rejected = predict(img, None)["rejected"] or predict(None, txt)["rejected"]
     return in_scope and not rejected
 
@@ -140,7 +148,7 @@ def category_checks(product: dict, img, txt) -> list[dict]:
     if not names:
         return [make_check(CAT_ID, "description", "na", {}, NA_ACTION)]
     evidence = {"declared": t, "top3": [[k, round(p, 4)] for k, p in top3]}
-    if t in names:
+    if members(t) & set(names):
         return [make_check(CAT_ID, "description", "pass", evidence, PASS_ACTION, model_version=B1_VERSION)]
     sev = "warn" if _allowed(t, img, txt) else "info"
     return [make_check(CAT_ID, "description", sev, evidence, f"Danh mục chưa khớp ảnh và mô tả. {_suggest(names[0])}",

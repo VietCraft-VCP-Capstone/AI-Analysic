@@ -1,4 +1,5 @@
 import sys
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Iterable, List, Optional, Tuple
@@ -11,12 +12,17 @@ if str(ROOT_DIR) not in sys.path:
 from bson import ObjectId
 from app.api.v1._live import db_live, LOC_SP_THAT
 from app.core.f29.score.calculator import HealthScoreCalculator
+from app.core.f29 import constants
 from app.core.f29.constants import MODEL_VERSION
+from app.core.f29.checks.duplicates import INDEX as IMAGE_INDEX
+from app.core.f29.checks.run import stamp
 
 STATE_COLLECTION = "scheduler_state"
 LOCK_COLLECTION = "scheduler_locks"
 STATE_ID_MINUTE_SCAN = "f29_minute_scan"
 STATE_ID_NIGHTLY = "f29_nightly_rescan"
+NIGHTLY_LOCK_SECONDS = 4 * 3600
+WORKERS = 4
 
 DEFAULT_LOOKBACK_MINUTES = 24 * 60
 VN_TZ = ZoneInfo("Asia/Ho_Chi_Minh")
@@ -75,25 +81,36 @@ def _set_last_scan_time(job_id: str, ts: datetime, failed_ids: Optional[List[str
     )
 
 
+def _score_and_save(calc: HealthScoreCalculator, pid) -> Optional[dict]:
+    result = calc.calculate(str(pid))
+    if result is not None and "error" not in result:
+        calc.save(result)
+    return result
+
+
 def _recalculate_and_save(
     product_ids: Iterable, calculator: Optional[HealthScoreCalculator] = None
 ) -> Tuple[int, bool, List[str]]:
     calc = calculator or HealthScoreCalculator()
     n_ok = 0
     failed_ids: List[str] = []
-    for pid in product_ids:
-        try:
-            result = calc.calculate(str(pid))
+    with ThreadPoolExecutor(WORKERS) as pool:
+        futures = {pool.submit(_score_and_save, calc, pid): pid for pid in product_ids}
+        for fut in as_completed(futures):
+            pid = futures[fut]
+            try:
+                result = fut.result()
+            except Exception as e:  # noqa: BLE001
+                failed_ids.append(str(pid))
+                print(f"[f29_scheduler] Loi cham diem product_id={pid}: "
+                      f"{type(e).__name__}: {e}", flush=True)
+                continue
             if result is not None and "error" in result:
                 print(f"[f29_scheduler] Bo qua: {result['error']}", flush=True)
+                pool.shutdown(wait=False, cancel_futures=True)
                 return n_ok, True, failed_ids
             if result is not None:
-                calc.save(result)
                 n_ok += 1
-        except Exception as e:  # noqa: BLE001
-            failed_ids.append(str(pid))
-            print(f"[f29_scheduler] Loi cham diem product_id={pid}: "
-                  f"{type(e).__name__}: {e}", flush=True)
     print(f"[f29_scheduler] Quet hoan tat: {n_ok} thanh cong, {len(failed_ids)} loi", flush=True)
     return n_ok, False, failed_ids
 
@@ -153,11 +170,20 @@ def scan_changed_products() -> int:
 
 def needs_full_rescan(db) -> bool:
     state = db[STATE_COLLECTION].find_one({"_id": STATE_ID_NIGHTLY}) or {}
-    return state.get("model_version") != MODEL_VERSION
+    return state.get("model_version") != MODEL_VERSION or state.get("stamp") != stamp()
+
+
+def _prune_image_index(live_ids: List) -> None:
+    if not live_ids:
+        return
+    try:
+        constants.store_db()[IMAGE_INDEX].delete_many({"product_id": {"$nin": [str(i) for i in live_ids]}})
+    except Exception as e:  # noqa: BLE001
+        print(f"[f29_scheduler] Khong don duoc chi muc anh: {type(e).__name__}: {e}", flush=True)
 
 
 def nightly_full_rescan() -> int:
-    if not _acquire_lock("lock_f29_nightly_rescan", ttl_seconds=600):
+    if not _acquire_lock("lock_f29_nightly_rescan", ttl_seconds=NIGHTLY_LOCK_SECONDS):
         print("[f29_scheduler] Lock nightly_rescan dang ban, bo qua luot nay.", flush=True)
         return 0
     try:
@@ -165,9 +191,10 @@ def nightly_full_rescan() -> int:
         scan_started_at = datetime.now(timezone.utc)
 
         all_ids = [p["_id"] for p in db["products"].find(LOC_SP_THAT, {"_id": 1})]
+        _prune_image_index(all_ids)
         n_ok, stopped, failed_ids = _recalculate_and_save(all_ids) if all_ids else (0, False, [])
         if not stopped:
-            _set_last_scan_time(STATE_ID_NIGHTLY, scan_started_at, model_version=MODEL_VERSION)
+            _set_last_scan_time(STATE_ID_NIGHTLY, scan_started_at, model_version=MODEL_VERSION, stamp=stamp())
             _set_last_scan_time(STATE_ID_MINUTE_SCAN, scan_started_at, failed_ids)
         return n_ok
     finally:

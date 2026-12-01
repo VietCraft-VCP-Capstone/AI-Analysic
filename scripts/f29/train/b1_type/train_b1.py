@@ -10,8 +10,8 @@ from app.core.f29.checks import category as cat
 from app.core.f29.shared import embedder
 from scripts.f29.train.b1_type.b1_baseline import tfidf_probs
 from scripts.f29.train.b1_type.b1_card import card
-from scripts.f29.train.b1_type.b1_data import load, split_indices
-from scripts.f29.train.b1_type.b1_stats import NAMES, compare, macro_f1, reject, scores
+from scripts.f29.train.b1_type.b1_data import load, split_all
+from scripts.f29.train.b1_type.b1_stats import NAMES, compare, macro_f1, per_class, reject, scores
 
 C_GRID = (0.1, 1, 10)
 W_GRID = np.arange(0, 2.01, 0.25)
@@ -71,7 +71,7 @@ def main() -> None:
     seed = args.seed
     d = load()
     img, txt, y, name = d["img"], d["txt"], d["y"], d["name"]
-    tr, va, te, groups = split_indices(img, txt, seed)
+    tr, va, te, groups = split_all(d, seed)
     if args.dry_run:
         print(f"train/val/test: {len(tr)}/{len(va)}/{len(te)}")
         return
@@ -90,13 +90,15 @@ def main() -> None:
     metrics = {"seed": seed, "clusters": int(len(np.unique(groups))),
                "rows": {"train": len(tr), "val": len(va), "test": len(te)},
                "test_count": {str(t): int(n) for t, n in sorted(Counter(y[te]).items())},
-               "trained_types": art["classes"], "untrained_types": sorted(set(cat.TYPES) - cat.TRAINED),
+               "sources": {"tikifashion": d["n_tf"], "amazon_handmade": len(y) - d["n_tf"]},
+               "trained_types": art["classes"], "untrained_types": sorted(set(cat.TYPES) - set(art["classes"])),
                "C": {"img": img_clf.C, "txt": txt_clf.C}, "w": w, "zs_mix": art["zs_mix"], "temp": TEMP,
                "tau": art["tau"], "val_grid": {"C_img": c_img, "C_txt": c_txt, "w": w_grid},
                "test": {k: scores(P, y[te], gte) for k, P in V.items()}, "compare": compare(hit, gte),
+               "per_class_f1": per_class(V["fused"], y[te]),
                "reject": {"val": reject(cat.probs(art, img[va], txt[va]), y[va], art["tau"]),
                           "test": reject(V["fused"], y[te], art["tau"])}}
-    out = cat.MODEL_DIR
+    out = cat.B1_DIR
     out.mkdir(parents=True, exist_ok=True)
     joblib.dump({k: v for k, v in art.items() if k != "prompts"}, out / "model.joblib")
     if prompts is not None:

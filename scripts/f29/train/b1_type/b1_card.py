@@ -22,16 +22,17 @@ def table(t: dict, cp: dict) -> list[str]:
 
 
 def card(m: dict) -> str:
-    t, cp, rj = m["test"], m["compare"], m["reject"]["test"]
+    t, cp, rj, src = m["test"], m["compare"], m["reject"]["test"], m.get("sources", {})
     n_types = len(m["trained_types"]) + len(m["untrained_types"])
     lines = [
         "# B1 · Loại hàng từ ảnh và chữ (v1)",
         "",
         f"- Việc làm: đoán loại hàng ({n_types} loại) từ vector ảnh và chữ SigLIP2 đã đóng băng.",
-        f"- Dữ liệu: emb_tikifashion.npz, {sum(m['rows'].values())} mẫu (bỏ nhãn trung_nien_nu). "
-        f"Chỉ thời trang có dữ liệu train ({len(m['trained_types'])} loại). Còn {len(m['untrained_types'])} loại chạy zero-shot.",
+        f"- Dữ liệu: emb_tikifashion.npz {src.get('tikifashion', sum(m['rows'].values()))} mẫu (bỏ nhãn trung_nien_nu) "
+        f"và emb_amazon_b1.npz {src.get('amazon_handmade', 0)} mẫu Amazon Handmade, nhãn theo danh mục người bán (PROTOCOL §13). "
+        f"Có dữ liệu train {len(m['trained_types'])} loại. Còn {len(m['untrained_types'])} loại chạy zero-shot.",
         f"- Chia: cụm nối khi cos ảnh > 0,95 hoặc cos chữ > 0,999 ({m['clusters']} cụm). "
-        f"group_split 70/15/15, seed {m['seed']}. Train/val/test: {m['rows']['train']}/{m['rows']['val']}/{m['rows']['test']}.",
+        f"Amazon chia riêng, nối thêm theo shop. group_split 70/15/15, seed {m['seed']}. Train/val/test: {m['rows']['train']}/{m['rows']['val']}/{m['rows']['test']}.",
         f"- Mẫu test theo loại: {', '.join(f'{k} {v}' for k, v in m['test_count'].items())}. Loại dưới 10 mẫu làm macro-F1 nhiễu.",
         f"- Mô hình: LogisticRegression ảnh C={m['C']['img']}, chữ C={m['C']['txt']}; gộp log p_ảnh + {vn(m['w'], 2)}·log p_chữ; "
         f"trộn zero-shot {vn(m['zs_mix'], 1)} (nhiệt độ {m['temp']}).",
@@ -43,9 +44,9 @@ def card(m: dict) -> str:
         "",
         f"- Trộn zero-shot không khác probe thuần có ý nghĩa thống kê (fused trừ probe, top-1 = {vn(cp['probe']['delta_top1'])}, "
         f"Holm p = {pe(cp['probe']['holm_p'])}). Đổi lại, loại chưa có dữ liệu có xác suất.",
-        "- Giới hạn: dữ liệu là ảnh Tiki Fashion. Chưa đo trên tiki26 và VietCraft.",
-        "- Giới hạn: ảnh ngoài thời trang chưa đo. Probe không có lớp ngoài thời trang, nên có thể gán nhãn thời trang với p ≥ τ.",
+        "- Giới hạn: tên Amazon là tiếng Anh, tên VietCraft là tiếng Việt. Kiểm trên VietCraft ở cổng G4 (metrics.json, mục gates).",
+        "- Giới hạn: loại mới chỉ được coi là đã học khi qua cổng G3 và G4; loại còn lại vẫn hiện \"Chưa áp dụng\".",
         f"- Giới hạn: loại zero-shot có p tối đa {vn(m['zs_mix'], 1)}, nên thường bị từ chối khi τ = {vn(m['tau'], 2)}.",
-        "- Giới hạn: 12 loại zero-shot không có nhãn test, nên không đo được độ đúng.",
+        f"- Giới hạn: {len(m['untrained_types'])} loại zero-shot không có nhãn test, nên không đo được độ đúng.",
     ]
     return "\n".join(lines) + "\n"
