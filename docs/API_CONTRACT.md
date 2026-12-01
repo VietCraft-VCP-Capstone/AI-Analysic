@@ -515,6 +515,9 @@ cosine. Chỉ so **cùng loại hàng** (danh mục lá), khác shop, và phải
 - Từ điển đồng nghĩa (thêm 28/11): `competitor_synonyms.json` đưa tên, từ khoá và tên loại về một cách gọi trước khi tính
   độ giống (áo phông → áo thun, couple → đôi, máy tính xách tay → laptop…), chỉ cụm không nhập nhằng, không áp vào mô tả.
   Đổi nhẹ độ giống nên có ảnh hưởng cả giá AI (sai số trên sàn 7,2% → 6,9%). Cùng công tắc `COMPETITOR_SUBKIND=0`.
+- Từ chặn (thêm 01/12): mục luật có thể thêm danh sách thứ ba `[loại nhỏ, [từ khoá], [từ chặn]]`; từ chặn đứng trước từ
+  khoá thì bỏ qua mục đó. Váy Đầm: "chân váy" không tính khi "đầm"/"váy liền" đứng trước ("Đầm … chân váy tầng" là đầm),
+  đầm không có dấu hiệu đi tiệc là đầm thường. Đúng 82,0% → 84,7%, sản phẩm có ≥1 đối thủ đúng 41 → 43/46 (kiểm chéo).
 - F32 toàn cảnh danh mục (thêm 11/11, chỉ shop thật, `_competitor_landscape.py`, thống kê chứ không phải AI):
   `shops[]` mỗi shop trong danh mục `{shop_id, shop_name, is_me, n_listings, types[{name, count}], materials[] (3 chất liệu
   nhiều nhất, tên chuẩn), new_8w, price_vnd{p25, median, p75}, units_90d, share_pct, rating (rating_shrunk gộp theo số lượt,
