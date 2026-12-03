@@ -1,6 +1,7 @@
+import threading
 from typing import List, Literal, Optional
 
-from fastapi import APIRouter
+from fastapi import APIRouter, BackgroundTasks
 from bson import ObjectId
 from pydantic import BaseModel, Field
 
@@ -16,6 +17,32 @@ router = APIRouter()
 NO_SHOP = "Cần cấu hình gian hàng trước khi xem độ hoàn thiện trang sản phẩm"
 NO_WEIGHTS = "Độ hoàn thiện trang sản phẩm đang được cập nhật, vui lòng thử lại sau."
 NO_SAVE_FEEDBACK = "Chưa lưu được phản hồi, vui lòng thử lại."
+_REFRESHING: set[str] = set()
+_LOCK = threading.Lock()
+
+
+def _compute_and_save(calc: HealthScoreCalculator, id: str) -> Optional[dict]:
+    result = calc.calculate(id)
+    if result and "error" not in result:
+        try:
+            calc.save(result)
+        except Exception as e:
+            print(f"[f29_health save] {type(e).__name__}: {e}", flush=True)
+    return result
+
+
+def _refresh(id: str) -> None:
+    with _LOCK:
+        if id in _REFRESHING:
+            return
+        _REFRESHING.add(id)
+    try:
+        _compute_and_save(HealthScoreCalculator(), id)
+    except Exception as e:
+        print(f"[f29_health refresh] {type(e).__name__}: {e}", flush=True)
+    finally:
+        with _LOCK:
+            _REFRESHING.discard(id)
 
 
 def _kiem_quyen_listing(id: str, shop_id: str) -> None:
@@ -74,7 +101,7 @@ def _image_of(result: Optional[dict], image_url: str) -> Optional[dict]:
 
 
 @router.get("/api/analytics/listings/{id}/health", tags=["F29 · Hạt"])
-def health_score(id: str, shop_id: str = CurrentShop):
+def health_score(id: str, background: BackgroundTasks, shop_id: str = CurrentShop):
     meta_args = dict(scope="listing", scope_id=id, database="vietcraft", mode="live")
     if not la_shop_live(shop_id):
         return insufficient(NO_SHOP, build_meta(**meta_args))
@@ -84,14 +111,11 @@ def health_score(id: str, shop_id: str = CurrentShop):
 
     try:
         calc = HealthScoreCalculator()
-        result = calc.stored_result(id)
+        result = calc.stored_result(id, stale_ok=True)
         if result is None:
-            result = calc.calculate(id)
-            if result and "error" not in result:
-                try:
-                    calc.save(result)
-                except Exception as e:
-                    print(f"[f29_health save] {type(e).__name__}: {e}", flush=True)
+            result = _compute_and_save(calc, id)
+        elif result.get("stale"):
+            background.add_task(_refresh, id)
     except Exception as e:
         print(f"[f29_health] {type(e).__name__}: {e}", flush=True)
         return insufficient("Hệ thống chưa thể tính điểm cho sản phẩm này, vui lòng thử lại sau.", build_meta(**meta_args))

@@ -15,6 +15,8 @@ from app.core.f29.score import factors
 from app.core.f29.score import peers
 from app.core.f29.score import price
 from app.core.f29.score import scoring
+from app.core.f29.score import search_cache
+from app.core.f29.score import tag_opportunities
 from app.core.f29.score import text_rules
 from app.core.f29.checks import run as checks_run
 from app.core.f29.constants import BLOCKING_FIELDS, MODEL_VERSION
@@ -49,7 +51,7 @@ def _snapshot(product: Dict[str, Any], variants: List[Dict[str, Any]]) -> Dict[s
 
 
 SAVED_FIELDS = ("title", "thumbnail", "score", "status", "coverage", "factors", "blockers", "recommendations",
-                "search", "versions", "content_snapshot", "axes", "axes_missing", "todos", "warnings",
+                "search", "tag_opportunities", "versions", "content_snapshot", "axes", "axes_missing", "todos", "warnings",
                 "content_hash", "inputs_hash", "model_version", "checks", "confidence", "incomplete", "change")
 RETRY_INCOMPLETE = timedelta(minutes=30)
 LEGACY_FIELDS = ("readiness", "conversion_detail", "content_changed_at", "breakdown", "basis", "cap")
@@ -60,6 +62,8 @@ def _iso(value: datetime) -> str:
 
 
 def _usable(doc: Dict[str, Any]) -> bool:
+    if not isinstance(doc.get("tag_opportunities"), list):
+        return False
     at = doc["computed_at"]
     at = at if at.tzinfo else at.replace(tzinfo=timezone.utc)
     return not doc.get("incomplete") or datetime.now(timezone.utc) - at < RETRY_INCOMPLETE
@@ -81,21 +85,27 @@ class HealthScoreCalculator:
         else:
             self.client = None
             self.live_db = db_live()
-        self._pending_tags: Optional[frozenset] = None
+        self._tag_names: Optional[Tuple[frozenset, frozenset]] = None
 
-    def pending_tag_ids(self) -> frozenset:
-        if self._pending_tags is None:
-            tags = self.live_db["tags"]
-            self._pending_tags = frozenset(
-                t["_id"] for field in ("status", "review_status") for t in tags.find({field: "pending"}, {"_id": 1}))
-        return self._pending_tags
+    def tag_names(self) -> Tuple[frozenset, frozenset]:
+        if self._tag_names is None:
+            banned, pending = set(), set()
+            for t in self.live_db["tags"].find({}, {"name": 1, "status": 1, "review_status": 1}):
+                states = (t.get("status"), t.get("review_status"))
+                if "banned" in states:
+                    banned.add(scoring.tag_key(t.get("name")))
+                elif "pending" in states:
+                    pending.add(scoring.tag_key(t.get("name")))
+            self._tag_names = frozenset(banned), frozenset(pending)
+        return self._tag_names
 
     def _compute_inputs_hash(
         self, product: Dict[str, Any], variants: List[Dict[str, Any]], reviews: Tuple[int, int]
     ) -> str:
         return scoring.inputs_hash(product, variants, reviews,
                                    {**checks_run.versions(), "models": checks_run.stamp(),
-                                    "config": constants.load(), "price": text_rules.price_params()})
+                                    "config": constants.load(), "price": text_rules.price_params(),
+                                    "tag_model": "opp-v1"})
 
     def _variants(self, product_oid: ObjectId) -> List[Dict[str, Any]]:
         return list(self.live_db["product_variants"].find(
@@ -105,7 +115,7 @@ class HealthScoreCalculator:
 
     def _zero_result(self, product: Dict[str, Any]) -> List[Dict[str, Any]]:
         since = datetime.now(timezone.utc) - timedelta(days=SEARCH_DAYS)
-        return price.zero_result_queries(self.live_db, product, since)
+        return search_cache.zero_result_queries(self.live_db, product, since)
 
     def _search(self, product: Dict[str, Any]) -> List[Dict[str, Any]]:
         category = category_of(product)
@@ -113,23 +123,21 @@ class HealthScoreCalculator:
             return []
         since = datetime.now(timezone.utc) - timedelta(days=SEARCH_DAYS)
         text = price.product_text(product)
-        rows = [r for r in price.category_queries(self.live_db, category, since) if price.about(r["query"], product)]
+        rows = [r for r in search_cache.category_queries(self.live_db, category, since) if price.about(r["query"], product)]
         return [{**r, "covered": price.relevant(r["query"], text)} for r in rows]
 
     def _factors(self, product: Dict[str, Any], variants: List[Dict[str, Any]], cfg: Dict[str, Any],
-                 reviews: Tuple[int, int], search: List[Dict[str, Any]],
-                 loaded: Dict[str, Any], image_budget: float) -> List[Dict[str, Any]]:
-        median_images, median_words, in_category = factors.peer_medians(self.live_db, product)
+                 reviews: Tuple[int, int], search: List[Dict[str, Any]], tag_opps: List[Dict[str, Any]],
+                 loaded: Dict[str, Any], image_budget: float, medians: Tuple[float, float, bool]) -> List[Dict[str, Any]]:
+        median_images, median_words, in_category = medians
         analysis = image_check.analyze(list(loaded),
                                        fetch=lambda url, save=False: image_check.item_of(*loaded[url]),
                                        budget=image_budget)
-        pending = self.pending_tag_ids()
         n_good, n = reviews
         return [
             factors.image_row(analysis, median_images, in_category),
             factors.description_row(product, median_words, in_category),
-            factors.tags_row(scoring.count_approved_tags(product, pending), scoring.count_pending_tags(product, pending),
-                        search, "rule"),
+            factors.tags_row(len(scoring.allowed_tags(product)), search, "rule", tag_opps),
             factors.review_row(n_good, n, peers.platform_p0(self.live_db), float(cfg["review"]["m"])),
             factors.price_row(price.position(self.live_db, product, product_price(variants)),
                          price_reasons(product, self._copied_description(product))),
@@ -143,7 +151,7 @@ class HealthScoreCalculator:
         return self.live_db["products"].find_one(query, {"_id": 1}) is not None
 
     def _warnings(self, product: Dict[str, Any], variants: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
-        hints = [h for h in scoring.content_hints(product, self.pending_tag_ids()) if h.get("type") == "warning"]
+        hints = [h for h in scoring.content_hints(product) if h.get("type") == "warning"]
         return build_warnings(product, variants) + hints
 
     def calculate(self, product_id: str, image_budget: float = 20.0) -> Optional[Dict[str, Any]]:
@@ -180,30 +188,36 @@ class HealthScoreCalculator:
             cfg = constants.load()
         except RuntimeError:
             return {"error": "no_weights"}
-        return self._score(None, self._with_tag_ids(product), variants, (0, 0), cfg, image_budget, False)
-
-    def _with_tag_ids(self, product: Dict[str, Any]) -> Dict[str, Any]:
-        wanted = {t.strip().lower() for t in product.get("tags") or [] if isinstance(t, str)}
-        found = [t for t in self.live_db["tags"].find({}, {"name": 1, "status": 1})
-                 if str(t.get("name") or "").strip().lower() in wanted and t.get("status") in ("active", "pending")]
-        return {**product, "tag_ids": [t["_id"] for t in found],
-                "tags": [t["name"] for t in found if t.get("status") == "active"]}
+        return self._score(None, product, variants, (0, 0), cfg, image_budget, False)
 
     def _score(self, product_id: Optional[str], product: Dict[str, Any], variants: List[Dict[str, Any]],
                reviews: Tuple[int, int], cfg: Dict[str, Any], image_budget: float, index: bool) -> Dict[str, Any]:
         now_utc = datetime.now(timezone.utc)
         today = datetime.now(VN_TZ).date().isoformat()
-        search = self._search(product)
         urls = image_check.unique(factors.image_urls(product))
-        loaded = checks_run.fetch_all(urls, image_budget, frozenset(urls))
-        rows = self._factors(product, variants, cfg, reviews, search, loaded, image_budget)
+        m = float(cfg["review"]["m"])
+        banned, pending = self.tag_names()
+        tagged = {**product, "tags": scoring.allowed_tags(product, banned)}
+        seed_db = self.client[settings.MONGO_DB_SEED] if self.client is not None else None
+        with ThreadPoolExecutor(6) as pool:
+            loaded_f = pool.submit(checks_run.fetch_all, urls, image_budget, frozenset(urls))
+            search_f = pool.submit(self._search, product)
+            zero_f = pool.submit(self._zero_result, product)
+            medians_f = pool.submit(factors.peer_medians, self.live_db, product)
+            values_f = pool.submit(lambda: peer_values(self.live_db, product, banned,
+                                                       peers.platform_p0(self.live_db), m))
+            opps_f = pool.submit(lambda: tag_opportunities.build_tag_opportunities(
+                self.live_db, tagged, pending, search_f.result(), zero_f.result(),
+                seed_db=seed_db, use_trends=self.client is None, allow_external=self.client is None))
+            search, zero, loaded, tag_opps = search_f.result(), zero_f.result(), loaded_f.result(), opps_f.result()
+            rows = self._factors(tagged, variants, cfg, reviews, search, tag_opps, loaded, image_budget,
+                                 medians_f.result())
+            values = values_f.result()
         image = next(r for r in rows if r["key"] == "image")
         image_urls = [r["url"] for r in image["evidence"].get("images", [])]
         checks, check_versions = checks_run.collect(product, variants, self.live_db, image_urls, loaded=loaded,
                                                      index=index)
         rows = checks_run.apply(rows, checks)
-        values = peer_values(self.live_db, product, self.pending_tag_ids(),
-                             peers.platform_p0(self.live_db), float(cfg["review"]["m"]))
         rows = scoring.rescore_all(rows, values)
         warnings = self._warnings(product, variants)
         score, coverage = scoring.score(rows)
@@ -224,7 +238,8 @@ class HealthScoreCalculator:
             "blockers": _blockers(warnings, variants),
             "recommendations": [],
             "search": {"category": category_of(product), "queries": search,
-                       "zero_result": self._zero_result(product)},
+                       "zero_result": zero},
+            "tag_opportunities": tag_opps,
             "versions": {"score": MODEL_VERSION, "siglip": siglip, "relevance": "lexical",
                          "benchmark": f"vc-{today}", **check_versions, "stamp": checks_run.stamp()},
             "checks": checks,
@@ -284,7 +299,7 @@ class HealthScoreCalculator:
             scores.update_one({"product_id": product_oid}, update)
         return str(product_oid)
 
-    def stored_result(self, product_id: str) -> Optional[Dict[str, Any]]:
+    def stored_result(self, product_id: str, stale_ok: bool = False) -> Optional[Dict[str, Any]]:
         try:
             product_oid = ObjectId(product_id)
         except Exception:
@@ -299,4 +314,6 @@ class HealthScoreCalculator:
             if not product or not doc:
                 return None
             key = self._compute_inputs_hash(product, variants.result(), reviews.result())
-        return _from_doc(doc) if doc.get("inputs_hash") == key and _usable(doc) else None
+        if doc.get("inputs_hash") == key and _usable(doc):
+            return _from_doc(doc)
+        return {**_from_doc(doc), "stale": True} if stale_ok and isinstance(doc.get("tag_opportunities"), list) else None

@@ -30,11 +30,11 @@ _MATERIAL_TERMS = [(t, _parts(t)) for t in _LEXICON["material"]]
 
 
 NEXT_EXCLUDE = {
-    "đồng": {"hồ", "nghiệp", "phục", "giá", "thời", "ý", "hành", "đội", "bộ", "nhất", "tiền", "bằng", "tình",
+    "đồng": {"hồ", "nghiệp", "phục", "giá", "thời", "đều", "ý", "hành", "đội", "bộ", "nhất", "tiền", "bằng", "tình",
              "điệu", "loạt", "dạng", "minh", "hương", "quê", "ruộng", "bào", "chí", "tâm", "hành"},
     "dạ": {"hội", "quang", "dày", "con"},
 }
-PREV_EXCLUDE = {"đồng": {"cánh", "đồng", "một", "nghìn", "triệu", "giá"}}
+PREV_EXCLUDE = {"đồng": {"cánh", "đồng", "một", "nghìn", "triệu", "giá", "cộng", "hợp"}}
 
 
 def _excluded(term, i, n, tokens) -> bool:

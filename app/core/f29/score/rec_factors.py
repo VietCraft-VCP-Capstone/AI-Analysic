@@ -59,9 +59,10 @@ def description_recs(desc: Dict[str, Any], blockers: List[Dict[str, str]],
                          "Kích thước đang là giá trị mặc định 10×10×10 cm / 500 g",
                          "Nhập kích thước (cm) và cân nặng (g) thật", "description", info, "rule"))
     if not checks["material"] and not any(b["field"] == "materials" for b in blockers):
-        recs.append(make("info", "material", "materials", "Thiếu chất liệu",
-                         "Chưa ghi chất liệu trong mô tả, tên hoặc ô Chất liệu",
-                         "Ghi rõ chất liệu (ví dụ: cotton, len, gốm…) vào ô Chất liệu", "material", info, "rule"))
+        recs.append(make("info", "material", "description", "Thiếu chất liệu",
+                         "Tên và mô tả chưa ghi chất liệu",
+                         "Ghi rõ chất liệu (ví dụ: cotton, len, gốm…) vào mô tả. Ô Chất liệu trong form không hiện cho khách",
+                         "material", info, "rule"))
     if not ev["care"]:
         recs.append(make("info", "care", "description", "Thiếu hướng dẫn giặt và bảo quản",
                          "Mô tả chưa có hướng dẫn giặt hoặc bảo quản",
@@ -115,23 +116,51 @@ def review_recs(review: Dict[str, Any]) -> List[Dict[str, Any]]:
                      "Mời khách đã mua để lại đánh giá", "review", 0.0, "rule")]
     if review["state"] != "scored" or review["points"] >= review["weight"]:
         return []
-    why = f"Có {ev['good']}/{ev['total']} đánh giá tốt, mỗi đánh giá tốt thêm sẽ nâng điểm"
+    why = (f"Có {ev['good']}/{ev['total']} đánh giá tốt" if ev["total"] else "Chưa có đánh giá nào") + \
+        ", mỗi đánh giá tốt thêm sẽ nâng điểm"
     gain = scoring.gain(review, review_score(ev["good"] + 1, ev["total"] + 1, ev["p0"], ev["m"]))
     return [make("info", "review", "review", "Thêm đánh giá tốt", why,
                  "Mời khách đã mua để lại đánh giá", "review", gain, "rule")]
 
 
-def tag_recs(tags: Dict[str, Any], queries: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+def tag_recs(
+    tags: Dict[str, Any],
+    queries: List[Dict[str, Any]],
+    opportunities: Optional[List[Dict[str, Any]]] = None,
+) -> List[Dict[str, Any]]:
     ev = tags["evidence"]
-    gain = scoring.gain(tags, ev["approved"] + 1)
-    if ev["approved"] and gain < 0.1:
-        return []
-    why = f"Có {ev['approved']} tag đã duyệt, thêm tag đúng sản phẩm sẽ tăng điểm" if ev["approved"] else "Chưa có tag đã duyệt"
-    if ev["pending"]:
-        why += f", còn {ev['pending']} tag đang chờ duyệt"
-    action = ("Chọn thêm tag có sẵn của sàn đúng với sản phẩm" if ev["approved"] else "Chọn ít nhất 1 tag có sẵn của sàn")
-    action += " (tag bạn tự tạo phải chờ admin duyệt mới được tính)" if ev["pending"] else ""
-    return [make("info", "tags", "tags", "Thêm tag", why, action, "tags", gain, tags["method"])]
+    sub = float(tags.get("sub_score") or 0.0)
+    weight = float(tags.get("weight") or 0.0)
+    remaining_gain = max(0.0, round(weight * (100.0 - sub) / 100.0, 1))
+    uncovered = [o for o in (opportunities or []) if not o.get("already_tagged")]
+
+    if not ev["approved"]:
+        gain = remaining_gain or round(weight, 1)
+        why = "Chưa gắn tag"
+        if uncovered:
+            top_names = ", ".join(f'«{o["tag"]}»' for o in uncovered[:3])
+            action = f"Gắn thẻ từ khóa cơ hội phù hợp với sản phẩm: {top_names}"
+        else:
+            action = "Gắn ít nhất 1 tag đúng với sản phẩm"
+        return [make("info", "tags", "tags", "Gắn thẻ tag từ khóa cơ hội", why, action, "tags", gain, tags["method"],
+                     {"suggested_tags": [o["tag"] for o in uncovered[:5]]})]
+
+    if uncovered and remaining_gain >= 0.1:
+        top_preview = ", ".join(
+            f'«{o["tag"]}»' + (f' ({o["keyword_score"]}đ)' if o.get("keyword_score") is not None else "")
+            for o in uncovered[:3]
+        )
+        why = f"Có {ev['approved']} tag; còn {len(uncovered)} từ khóa cơ hội chưa gắn: {top_preview}"
+        action = "Bấm «Gắn thẻ» ở bảng Từ khóa & Thẻ Tag bên dưới cho các từ khóa đúng với sản phẩm"
+        return [make("info", "tags", "tags", "Gắn thêm thẻ tag cơ hội", why, action, "tags",
+                     remaining_gain, tags["method"], {"suggested_tags": [o["tag"] for o in uncovered[:5]]})]
+
+    if remaining_gain >= 0.1 and not opportunities:
+        why = f"Có {ev['approved']} tag, thêm tag đúng sản phẩm sẽ tăng điểm"
+        action = "Chọn thêm tag có sẵn của sàn đúng với sản phẩm"
+        return [make("info", "tags", "tags", "Thêm tag", why, action, "tags", remaining_gain, tags["method"])]
+
+    return []
 
 
 TOP = 3

@@ -30,7 +30,7 @@ KEYS = ("image", "description", "tags", "review", "price")
 LABELS = {
     "image": "Hình ảnh",
     "description": "Mô tả",
-    "tags": "Tag",
+    "tags": "Từ khoá & Tag",
     "review": "Đánh giá",
     "price": "Giá bán",
 }

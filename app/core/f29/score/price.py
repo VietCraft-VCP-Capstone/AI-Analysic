@@ -155,7 +155,7 @@ def _empty(state: str, n: int = 0) -> dict:
 
 
 def position(live_db, product: dict, price: float | None) -> dict:
-    if price is None or not price > 0:
+    if price is None or not math.isfinite(price) or price <= 0:
         return _empty("seller_missing")
     params = text_rules.price_params()
     factor = text_rules.material_price_factor(text_rules.materials_of(product))
@@ -183,7 +183,7 @@ def relevant(query, text) -> bool:
     return bool(need) and all(w in seen for w in need)
 
 
-def category_queries(live_db, category, since) -> list:
+def query_groups(live_db, since) -> list:
     logs = list(live_db["search_logs"].find({"created_at": {"$gte": since}}, {"keyword": 1, "clicks": 1}))
     pids = [c["product_id"] for log in logs for c in log.get("clicks") or []]
     cats = {p["_id"]: category_of(p) for p in live_db["products"].find(
@@ -199,9 +199,13 @@ def category_queries(live_db, category, since) -> list:
         for c in log.get("clicks") or []:
             if cats.get(c["product_id"]):
                 g["cats"].add(cats[c["product_id"]])
-    rows = [{"query": g["raw"].most_common(1)[0][0], "searches": g["searches"]}
-            for g in grouped.values()
-            if g["searches"] >= 2 and g["cats"] and (category is None or category in g["cats"])]
+    return [{"query": g["raw"].most_common(1)[0][0], "searches": g["searches"], "cats": g["cats"]}
+            for g in grouped.values() if g["searches"] >= 2 and g["cats"]]
+
+
+def pick_category(groups: list, category) -> list:
+    rows = [{"query": g["query"], "searches": g["searches"]} for g in groups
+            if category is None or category in g["cats"]]
     return sorted(rows, key=lambda r: (-r["searches"], r["query"]))
 
 
@@ -216,7 +220,7 @@ def about(query, product) -> bool:
             and sum(w in words for w in need) * 2 >= len(need))
 
 
-def zero_result_queries(live_db, product, since, limit=5) -> list:
+def zero_result_groups(live_db, since) -> list:
     logs = live_db["search_logs"].find({"created_at": {"$gte": since}, "result_count": 0}, {"keyword": 1})
     grouped = defaultdict(lambda: {"searches": 0, "raw": Counter()})
     for log in logs:
@@ -225,7 +229,10 @@ def zero_result_queries(live_db, product, since, limit=5) -> list:
             continue
         grouped[key]["searches"] += 1
         grouped[key]["raw"][norm(log.get("keyword"))] += 1
-    rows = [{"query": q, "searches": g["searches"]}
-            for g in grouped.values() if g["searches"] >= 2
-            for q in [g["raw"].most_common(1)[0][0]] if about(q, product)]
+    return [{"query": g["raw"].most_common(1)[0][0], "searches": g["searches"]}
+            for g in grouped.values() if g["searches"] >= 2]
+
+
+def pick_zero_result(groups: list, product, limit=5) -> list:
+    rows = [r for r in groups if about(r["query"], product)]
     return sorted(rows, key=lambda r: (-r["searches"], r["query"]))[:limit]
