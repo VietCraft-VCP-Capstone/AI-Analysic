@@ -497,7 +497,8 @@ cosine. Chỉ so **cùng loại hàng** (danh mục lá), khác shop, và phải
 - F32 `my_listings[].direct_rivals`: `[{product_id, shop_id, shop_name, title, price_vnd, est_sales_90d,
   similarity (0–1), near_identical, reasons[], materials[]}]`, tối đa 5. Liệt kê từ độ giống 0,15; `near_identical` khi ≥ 0,35.
   Chất liệu (`products.materials` + `product_variants.material` đang bán) là một trường của TF-IDF; hai sản phẩm đều
-  ghi chất liệu mà không trùng chất liệu nào thì không là láng giềng (áp cho đối thủ trực tiếp, shop gợi ý, giá AI, từ khoá).
+  ghi chất liệu mà không trùng chất liệu nào thì không là láng giềng (áp cho đối thủ trực tiếp, shop gợi ý, từ khoá và mức
+  cạnh tranh hàng mới; giá AI không lọc).
   `my_listings[].materials[]`: chất liệu sản phẩm của mình, rỗng là chưa ghi.
   Hai ngưỡng đo trên 17.000 tin Shopee Product Matching chưa dùng để chỉnh: ở 0,15 bắt được 79% hàng cùng sản phẩm
   trong top 5; từ 0,35 thì 73% kết quả đúng là cùng sản phẩm. `direct_rival_shops`: `[{shop_id, shop_name, overlap, best_similarity,
@@ -509,7 +510,8 @@ cosine. Chỉ so **cùng loại hàng** (danh mục lá), khác shop, và phải
   (`competitor_subkind_rules.json`; bảng loại nhỏ `competitor_subkind.json`), xét tên trước rồi 300 ký tự đầu mô tả.
   Hai sản phẩm đều có loại nhỏ thì chỉ là láng giềng khi cùng loại nhỏ, bỏ ngưỡng 0,15 và luật từ hiếm, vẫn xếp theo
   độ giống; một bên chưa có loại nhỏ thì như cũ. Áp cho `direct_rivals`, `direct_rival_shops`, `rival_shops_by_category`
-  và gợi ý từ khoá F34; không áp cho giá AI và mức cạnh tranh hàng mới. `reasons[]` không có từ hiếm chung thì ghi
+  và gợi ý từ khoá F34; mức cạnh tranh hàng mới (từ 03/12) chỉ bỏ hàng khác loại nhỏ, mức vẫn theo độ giống; không áp cho
+  giá AI. `reasons[]` không có từ hiếm chung thì ghi
   `cùng loại: <tên loại nhỏ>`. Tắt bằng `COMPETITOR_SUBKIND=0`. Đo trên 126 sản phẩm thật, 17 giám khảo chấm từng cặp:
   đối thủ đưa ra đúng 45% → 82% (luật viết trên nửa số shop, chấm trên nửa còn lại; 81% khi chưa có từ điển đồng nghĩa).
 - Từ điển đồng nghĩa (thêm 28/11): `competitor_synonyms.json` đưa tên, từ khoá và tên loại về một cách gọi trước khi tính
@@ -543,13 +545,14 @@ cosine. Chỉ so **cùng loại hàng** (danh mục lá), khác shop, và phải
   shop, không lọc chất liệu), pha với mặt bằng cùng loại theo `rival_weight` = n/(n+2) × min(1, độ giống TB/0,3).
   Hệ số chọn trên Amazon Handmade 2023: sai số trung vị 17,8%; theo `confidence`: high 6,8%, medium 18,7%, low 32,1%.
 - F36 `alerts[].threat`: `{level high|medium|low, similarity, matched_product_id, matched_title,
-  price_gap_pct (> 0 là đối thủ rẻ hơn, % làm tròn), near_identical}`. Mức từ hai sự thật, không có điểm tự đặt:
+  price_gap_pct (> 0 là đối thủ rẻ hơn, % làm tròn), near_identical}`. So với sản phẩm cùng loại hàng của mình giống nhất,
+  bỏ sản phẩm khác chất liệu hoặc khác loại nhỏ như đối thủ trực tiếp (03/12). Mức từ hai sự thật, không có điểm tự đặt:
   `high` = gần như trùng (độ giống ≥ 0,35, đo trên Shopee) và rẻ hơn; `medium` = gần như trùng, hoặc tương tự (≥ 0,15) và
   rẻ hơn; còn lại `low`. Cảnh báo xếp theo mức, cùng mức thì giống hơn trước, rồi rẻ hơn nhiều hơn trước. `surging`: `[{shop_id, shop_name, last_week, baseline, ratio, z, threshold,
   weeks[8]}]` (`threshold` = mức nền + 3,5 × độ lệch bền, vạch trên biểu đồ kiểm soát) —
   shop đang theo dõi có tuần gần nhất bán vượt z-score bền ≥ 3,5 so với 7 tuần trước (cần ≥ 4 tuần có đơn). Ngưỡng 3,5 chọn
   trên số bán theo tuần của người bán Olist năm 2017 (báo nhầm ≤ 2%); chấm trên 2018: báo nhầm 1,2%, 55% cảnh báo là tăng tốc thật.
-  Thêm 11/11 cho dòng thời gian: `tracked[].weekly_sales[8]` (số bán theo tuần trong danh mục, đơn đã giao, bỏ đơn chủ shop tự
+  Thêm 11/11 cho dòng thời gian: `tracked[].weekly_sales[8]` (số bán theo tuần của cả shop, mọi danh mục, đơn đã giao, bỏ đơn chủ shop tự
   mua) và `tracked[].launches[]` = sản phẩm đăng trong 8 tuần `{listing_id, title, listed_at, product_type_name, price_vnd,
   in_my_niche, threat (như `alerts[].threat`, chỉ khi cùng loại hàng với mình), matched_tags[] (từ khoá của shop mình mà
   sản phẩm trùng), matched_price_vnd}`.
@@ -569,6 +572,9 @@ gom các sự thật đã tính ở F32–F36 (cạnh tranh cao/vừa, giá lệ
 từ khoá ≥ 2 sản phẩm tương tự dùng, mẫu gần như trùng hàng của mình, giá ngoài vùng bán chạy, shop cùng phân khúc bán gấp đôi,
 tổng đánh giá của mình dưới mốc 5 trong khi đối thủ đã có, thời gian phản hồi, đối thủ trực tiếp chưa theo dõi, lấy từ `rival_shops_by_category.all`) rồi lập tối đa 10 việc,
 mỗi loại tối đa 2 (FE chia 5 việc mỗi trang).
+Giá ngoài vùng bán chạy (`vung_gia`, 03/12) tính như biểu đồ Phân bố giá mở từ link của việc: cùng chất liệu mặc định
+(chất liệu có nhiều sản phẩm của mình nhất trong loại mà đối thủ cũng bán, giá theo `price_by_material`), mọi sản phẩm của
+mình trong loại; mình chưa ghi chất liệu thì so mọi chất liệu; đã ghi mà không đối thủ nào cùng chất liệu thì không lập việc.
 
 `data`: `{actions[{action, why, link | null, priority}], facts_count, generated_at}`. Kế hoạch lập hoàn toàn theo luật
 (14/11/2026 bỏ nhánh mô hình ngôn ngữ cùng các trường `source`, `provider`): cùng số liệu luôn ra cùng kế hoạch, mỗi việc
