@@ -1,4 +1,5 @@
 import threading
+from concurrent.futures import ThreadPoolExecutor
 from typing import List, Literal, Optional
 
 from fastapi import APIRouter, BackgroundTasks
@@ -106,12 +107,16 @@ def health_score(id: str, background: BackgroundTasks, shop_id: str = CurrentSho
     if not la_shop_live(shop_id):
         return insufficient(NO_SHOP, build_meta(**meta_args))
 
-    _kiem_quyen_listing(id, shop_id)
-    id = str(ObjectId(id))
+    calc = HealthScoreCalculator()
+    id = str(ObjectId(id)) if ObjectId.is_valid(id) else id
+    with ThreadPoolExecutor(3) as pool:
+        allowed = pool.submit(_kiem_quyen_listing, id, shop_id)
+        stored = pool.submit(calc.stored_result, id, True)
+        fb = pool.submit(_feedback, id)
+        allowed.result()
 
     try:
-        calc = HealthScoreCalculator()
-        result = calc.stored_result(id, stale_ok=True)
+        result = stored.result()
         if result is None:
             result = _compute_and_save(calc, id)
         elif result.get("stale"):
@@ -125,7 +130,7 @@ def health_score(id: str, background: BackgroundTasks, shop_id: str = CurrentSho
         return insufficient(NO_WEIGHTS, build_meta(**meta_args))
 
     meta = build_meta(model_version=MODEL_VERSION, collection="products", attributed_to_live_shop=True, **meta_args)
-    return ok({**result, "feedback": _feedback(id)}, meta)
+    return ok({**result, "feedback": fb.result()}, meta)
 
 
 @router.post("/api/analytics/listings/{id}/health/feedback", tags=["F29 · Hạt"])

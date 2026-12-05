@@ -1,0 +1,12 @@
+{
+  "ngay": "2026-12-05",
+  "luat": "near = pHash (min 6 cách so) <= h VÀ lệch màu lưới 4x4 chuẩn hoá độ sáng <= color VÀ (nếu thẳng hàng) dHash <= d",
+  "nguong": {"h": 8, "color": 0.04, "d": 12, "h_alone_khi_thieu_mau": 2},
+  "du_lieu": {"anh_live": 323, "cap_khac_nhau": 51982, "ban_sao_tong_hop": 2584, "kieu_ban_sao": ["jpeg", "resize", "crop", "flip", "rotate", "bright", "text", "border"]},
+  "ket_qua": {
+    "luat_cu_h12": {"bat_ban_sao": 0.952, "bao_nham_cap_live": 46},
+    "luat_moi": {"bat_ban_sao": 0.829, "bao_nham_cap_live": 2,
+                 "theo_kieu": {"jpeg": 1.0, "resize": 1.0, "flip": 1.0, "bright": 0.99, "text": 0.88, "crop": 0.66, "border": 0.62, "rotate": 0.48}}
+  },
+  "nhan_tay": "137 cặp gần ngưỡng cũ được xem bằng mắt: chỉ 10 cặp trùng thật (đều pHash <= 4, cùng màu)"
+}
