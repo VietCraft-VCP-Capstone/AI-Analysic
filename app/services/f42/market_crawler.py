@@ -38,6 +38,10 @@ SEED_PATH = Path(__file__).resolve().parents[2] / "data" / "seed_keywords.do-not
 
 PRICE_MIN, PRICE_MAX = 1_000, 200_000_000
 PER_KEYWORD = 40            # số tin lấy mỗi từ khóa (1 trang)
+# Từ khóa chỉ để cào giá; không gộp vào seed_keywords vì file đó còn dùng cho Google Trends và Etsy
+PRICE_KEYWORD_PATH = Path(__file__).resolve().parents[2] / "data" / "f42_price_keywords.json"
+ROTATE_STEP = 25              # Tiki thường chặn sau vài chục request: mỗi lượt bắt đầu lùi thêm ngần này từ khóa
+MAX_FAIL_STREAK = 5           # lỗi liên tiếp ngần này là đang bị chặn, dừng lượt
 MAX_REQUESTS = 120          # trần số request mỗi lượt, tránh gây tải cho Tiki
 REQUEST_DELAY_S = 2.0       # nghỉ giữa 2 request (+ jitter để tránh WAF)
 REQUEST_JITTER_S = 0.8
@@ -149,6 +153,22 @@ def seed_keywords() -> List[str]:
         return []
 
 
+def price_keywords() -> List[str]:
+    try:
+        return json.loads(PRICE_KEYWORD_PATH.read_text(encoding="utf-8"))
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("f42.crawler.price_keywords_load_failed: %s", exc)
+        return []
+
+
+def rotate(keywords: List[str], now: datetime) -> List[str]:
+    """Đổi điểm bắt đầu theo từng nửa ngày, để từ khóa cuối danh sách không mãi bị bỏ lại khi Tiki chặn giữa chừng."""
+    if not keywords:
+        return keywords
+    start = int(now.timestamp() // 43200) * ROTATE_STEP % len(keywords)
+    return keywords[start:] + keywords[:start]
+
+
 def seller_queries(db_data: Any, days: int = QUERY_LOG_DAYS, top: int = QUERY_LOG_TOP) -> List[str]:
     """Tiêu đề seller hay nhập gần đây (đã cắt gọn), nhiều lượt trước."""
     if db_data is None:
@@ -197,6 +217,7 @@ def record_seller_query(db_data: Any, title: str) -> None:
 
 ON_DEMAND_COOLDOWN_H = 12
 ON_DEMAND_TIMEOUT_S = 6
+ON_DEMAND_RETRY_MIN = 10
 
 
 def fetch_on_demand(db_data: Any, title: str, fetch=None) -> bool:
@@ -221,7 +242,13 @@ def fetch_on_demand(db_data: Any, title: str, fetch=None) -> bool:
             if _now() - last < timedelta(hours=ON_DEMAND_COOLDOWN_H):
                 return False
         log.update_one({"_id": key}, {"$set": {"query": head, "last_crawled": _now()}}, upsert=True)
-        items = (fetch or fetch_tiki_quick)(head)
+        try:
+            items = (fetch or fetch_tiki_quick)(head)
+        except Exception:
+            # Tiki chặn/lỗi thì chưa cào được gì: cho thử lại sau ít phút, không khoá từ khóa suốt 12 giờ
+            log.update_one({"_id": key}, {"$set": {
+                "last_crawled": _now() - timedelta(hours=ON_DEMAND_COOLDOWN_H, minutes=-ON_DEMAND_RETRY_MIN)}})
+            raise
         save_listings(db_data, items)
         return any(it["is_valid"] for it in items)
     except Exception as exc:  # noqa: BLE001 — Tiki chậm/lỗi thì vẫn trả gợi ý "chưa đủ dữ liệu"
@@ -284,28 +311,36 @@ def run_crawl(
 ) -> Dict[str, Any]:
     """Một lượt cào: lấy từ khóa → gọi Tiki từng từ (có nghỉ) → lưu. Trả tóm tắt lượt chạy."""
     started = _now()
-    keywords = build_keywords(seed_keywords(), seller_queries(db_data))[:max_requests]
+    keywords = rotate(build_keywords(seed_keywords() + price_keywords(), seller_queries(db_data)), started)[:max_requests]
     ensure_indexes(db_data)
     session = _make_session()
     n_items = n_valid = n_saved = 0
     errors: List[str] = []
-    consecutive_blocks = 0
+    streak = tried = consecutive_blocks = 0
     for i, kw in enumerate(keywords):
         if i and delay_s > 0:
             sleep(delay_s + random.uniform(0.0, REQUEST_JITTER_S))
+        tried += 1
         try:
             items = fetch(kw, session)
             consecutive_blocks = 0
         except TikiBlockedError as exc:
             consecutive_blocks += 1
             errors.append(f"{kw}: TikiBlockedError")
+            streak += 1   # bị chặn cũng là một lần lỗi, kẻo chặn xen lỗi mạng thì không bao giờ dừng
             if consecutive_blocks >= MAX_CONSECUTIVE_BLOCKS:
                 errors.append(f"stopped_early: Tiki WAF blocked {consecutive_blocks}x ({exc})")
+                break
+            if streak >= MAX_FAIL_STREAK:
                 break
             continue
         except Exception as exc:  # noqa: BLE001 — một từ khóa lỗi không dừng cả lượt
             errors.append(f"{kw}: {type(exc).__name__}")
+            streak += 1
+            if streak >= MAX_FAIL_STREAK:
+                break
             continue
+        streak = 0
         n_items += len(items)
         n_valid += sum(1 for it in items if it["is_valid"])
         n_saved += save_listings(db_data, items)
@@ -319,7 +354,7 @@ def run_crawl(
         "valid_items": n_valid,
         "saved": n_saved,
         "errors": errors[:20],
-        "status": "ok" if not errors else ("partial" if len(errors) < len(keywords) else "failed"),
+        "status": "ok" if not errors else ("partial" if len(errors) < tried else "failed"),
     }
     try:
         db_data[RUN_COLLECTION].insert_one(dict(summary))

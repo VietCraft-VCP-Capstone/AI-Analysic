@@ -83,8 +83,10 @@ async def lifespan(app: FastAPI):
 
     try:
         from app.services.f42.comparable_pricing import ComparableIndex
-        ComparableIndex.get()
-        ra("  [OK] F42 comparable index (TF-IDF): da fit san (warm-up), request dau khong con cham.")
+        if ComparableIndex.get() is not None:
+            ra("  [OK] F42 comparable index (TF-IDF): da fit san (warm-up), request dau khong con cham.")
+        else:
+            ra("  [!] F42: thieu tiki23/tiki26.parquet, goi y gia se dung tam gia cao trong MongoDB.")
     except Exception as e:
         ra(f"  [!] F42 comparable index khong warm-up duoc: {type(e).__name__}: {e}")
 
