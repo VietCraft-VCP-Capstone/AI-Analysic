@@ -545,13 +545,16 @@ cosine. Chỉ so **cùng loại hàng** (danh mục lá), khác shop, và phải
   shop, không lọc chất liệu), pha với mặt bằng cùng loại theo `rival_weight` = n/(n+2) × min(1, độ giống TB/0,3).
   Hệ số chọn trên Amazon Handmade 2023: sai số trung vị 17,8%; theo `confidence`: high 6,8%, medium 18,7%, low 32,1%.
 - F36 `alerts[].threat`: `{level high|medium|low, similarity, matched_product_id, matched_title,
-  price_gap_pct (> 0 là đối thủ rẻ hơn, % làm tròn), near_identical}`. So với sản phẩm cùng loại hàng của mình giống nhất,
-  bỏ sản phẩm khác chất liệu hoặc khác loại nhỏ như đối thủ trực tiếp (03/12). Mức từ hai sự thật, không có điểm tự đặt:
+  price_gap_pct (> 0 là đối thủ rẻ hơn, % làm tròn), near_identical, unmatched_reason}`. So với sản phẩm cùng loại hàng của mình giống nhất,
+  bỏ sản phẩm khác chất liệu hoặc khác loại nhỏ như đối thủ trực tiếp (03/12). Không còn mẫu nào để so thì `matched_title` null và
+  `unmatched_reason` = `material` / `subkind` (mình có bán cùng loại nhưng khác chất liệu / loại nhỏ) hoặc null (chưa bán loại này) (05/12).
+  Hàng khác loại chỉ trùng từ khoá phải có độ giống ≥ 0,15 với một sản phẩm bất kỳ của mình mới vào `alerts` và
+  `in_my_niche` (05/12: từ khoá chung như "sang trọng" không kéo hàng không liên quan vào). Mức từ hai sự thật, không có điểm tự đặt:
   `high` = gần như trùng (độ giống ≥ 0,35, đo trên Shopee) và rẻ hơn; `medium` = gần như trùng, hoặc tương tự (≥ 0,15) và
   rẻ hơn; còn lại `low`. Cảnh báo xếp theo mức, cùng mức thì giống hơn trước, rồi rẻ hơn nhiều hơn trước. `surging`: `[{shop_id, shop_name, last_week, baseline, ratio, z, threshold,
   weeks[8]}]` (`threshold` = mức nền + 3,5 × độ lệch bền, vạch trên biểu đồ kiểm soát) —
-  shop đang theo dõi có tuần gần nhất bán vượt z-score bền ≥ 3,5 so với 7 tuần trước (cần ≥ 4 tuần có đơn). Ngưỡng 3,5 chọn
-  trên số bán theo tuần của người bán Olist năm 2017 (báo nhầm ≤ 2%); chấm trên 2018: báo nhầm 1,2%, 55% cảnh báo là tăng tốc thật.
+  shop đang theo dõi có tuần gần nhất bán vượt z-score bền ≥ 3,5 so với 7 tuần trước (cần ≥ 4 tuần có đơn) và hơn tuần liền trước (05/12). Ngưỡng 3,5 chọn
+  trên số bán theo tuần của người bán Olist năm 2017 (báo nhầm ≤ 2%); chấm trên 2018: báo nhầm 1,15%, 54% cảnh báo là tăng tốc thật (đo lại 05/12 với điều kiện hơn tuần liền trước).
   Thêm 11/11 cho dòng thời gian: `tracked[].weekly_sales[8]` (số bán theo tuần của cả shop, mọi danh mục, đơn đã giao, bỏ đơn chủ shop tự
   mua) và `tracked[].launches[]` = sản phẩm đăng trong 8 tuần `{listing_id, title, listed_at, product_type_name, price_vnd,
   in_my_niche, threat (như `alerts[].threat`, chỉ khi cùng loại hàng với mình), matched_tags[] (từ khoá của shop mình mà
