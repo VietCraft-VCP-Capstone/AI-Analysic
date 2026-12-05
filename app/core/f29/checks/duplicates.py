@@ -1,4 +1,6 @@
 import hashlib
+import json
+from functools import cache
 from urllib.parse import urlparse
 
 import numpy as np
@@ -6,6 +8,9 @@ from PIL import Image, ImageOps
 from scipy.fft import dctn
 
 from app.core.f29.checks import make_check
+from app.core.f29.checks.dup_color import THEIRS as COLOR_ROW, color_gap, color_prints, encode
+from app.core.f29.checks.dup_owner import label, shop_names
+from app.core.f29.paths import MODELS
 from app.core.f29.score import search_cache
 from app.core.f29.shared.vision import dhash, hamming
 
@@ -65,7 +70,15 @@ def _phash_crop(base: Image.Image) -> int:
 def fingerprint(img: Image.Image) -> dict:
     base = _hash_base(img)
     return {"sha": content_sha(img), "phash": _phash_of(base), "phash_flip": _phash_of(ImageOps.mirror(base)),
-            "phash_crop": _phash_crop(base), "dhash": dhash(base)}
+            "phash_crop": _phash_crop(base), "dhash": dhash(base), **color_prints(base)}
+
+
+THRESHOLDS = MODELS / "i_dupes" / "v1" / "thresholds.json"
+
+
+@cache
+def thresholds() -> dict:
+    return json.loads(THRESHOLDS.read_text("utf-8"))
 
 
 INDEX = "f29_image_index"
@@ -77,6 +90,7 @@ ACTIONS = {
     "same": "Ảnh này đang dùng cho sản phẩm khác của chính shop.",
     "same_similar": "Ảnh này gần giống ảnh khác của chính shop. Kiểm tra lại nếu là cùng một sản phẩm.",
     "other": "Ảnh này cũng xuất hiện ở shop khác. Chỉ để tham khảo.",
+    "other_named": "Ảnh này cũng xuất hiện ở shop {names}. Chỉ để tham khảo.",
 }
 
 
@@ -104,7 +118,7 @@ def _decode(v) -> np.ndarray:
 
 
 def as_row(fp: dict, vec) -> dict:
-    row = {"content_sha": fp["sha"], "vec": _vec(vec)}
+    row = {"content_sha": fp["sha"], "vec": _vec(vec)} | {k: encode(fp[k]) for k in COLOR_ROW}
     return row | {k: _hex(fp[k]) for k in (*HASH_KEYS, "dhash")}
 
 
@@ -140,10 +154,21 @@ def pix_hd(fp: dict, row: dict) -> int:
     return min(hamming(fp[k], int(row[r], 16)) for k in HASH_KEYS for r in ROW_HASH)
 
 
+def same_pixels(fp: dict, row: dict, th: dict) -> bool:
+    hd = pix_hd(fp, row)
+    if hd > th["h"]:
+        return False
+    aligned = hamming(fp["phash"], int(row["phash"], 16)) <= th["h"]
+    if aligned and row.get("dhash") and hamming(fp["dhash"], int(row["dhash"], 16)) > th["d"]:
+        return False
+    gap = color_gap(fp, row)
+    return hd <= th["h_alone"] if gap is None else gap <= th["color"]
+
+
 def match_level(fp: dict, vec, row: dict, th: dict) -> str | None:
     if fp["sha"] == row["content_sha"]:
         return "exact"
-    if pix_hd(fp, row) <= th["h"]:
+    if same_pixels(fp, row, th):
         return "near"
     cos = _cos(vec, row.get("vec"))
     if cos is not None and cos >= th["c"]:
@@ -158,8 +183,9 @@ def find_matches(rows: list[dict], product: dict, fp: dict, vec, th: dict) -> li
         level = match_level(fp, vec, row, th)
         if level:
             cos = _cos(vec, row.get("vec"))
-            out.append({"product_id": row["product_id"], "same_shop": row["shop_id"] == shop, "level": level,
-                        "cos": None if cos is None else round(cos, 4)})
+            out.append({"product_id": row["product_id"], "url": row.get("url"), "shop_id": row["shop_id"],
+                        "same_shop": row["shop_id"] == shop,
+                        "level": level, "cos": None if cos is None else round(cos, 4)})
     return out
 
 
@@ -172,28 +198,27 @@ def shared_slot(i: int, n: int) -> bool:
 
 def _match_checks(i: int, matches: list[dict], shared: bool = False) -> list[dict]:
     same = [] if shared else [m for m in matches if m["same_shop"]]
-    other = [m for m in matches if not m["same_shop"]]
+    other = [m for m in matches if not m["same_shop"] and m["level"] != "similar"]
     out = []
     if same:
         strong = any(m["level"] != "similar" for m in same)
         out.append(make_check(f"duplicate_same_shop:{i}", "duplicate", "warn" if strong else "info",
                               {"matches": same}, ACTIONS["same" if strong else "same_similar"]))
     if other:
-        out.append(make_check(f"duplicate_other_shop:{i}", "duplicate", "info",
-                              {"matches": other}, ACTIONS["other"]))
+        names = shop_names(other)
+        action = ACTIONS["other_named"].format(names=names) if names else ACTIONS["other"]
+        out.append(make_check(f"duplicate_other_shop:{i}", "duplicate", "info", {"matches": other}, action))
     return out
 
 
-ROW_FIELDS = dict.fromkeys(("product_id", "shop_id", "url", "content_sha", "vec", *ROW_HASH), 1)
-
-
+ROW_FIELDS = dict.fromkeys(("product_id", "shop_id", "url", "content_sha", "vec", "dhash", *ROW_HASH, *COLOR_ROW), 1)
 
 def _index_rows(db) -> list[dict]:
     return search_cache.per_db(db, INDEX, lambda: list(db[INDEX].find({}, ROW_FIELDS)))
 
 
-def check_product(db, product: dict, images: list[tuple], vecs: list, th: dict) -> list[dict]:
-    checks = []
+def check_product(db, product: dict, images: list[tuple], vecs: list, th: dict, owners_of=None) -> list[dict]:
+    checks, found = [], []
     rows = [r for r in _index_rows(db) if r.get("product_id") != _pid(product)] \
         if any(img is not None for _, img in images) else []
     for i, (url, img) in enumerate(images):
@@ -203,6 +228,9 @@ def check_product(db, product: dict, images: list[tuple], vecs: list, th: dict) 
             checks.append(make_check(f"duplicate_external:{i}", "duplicate", "warn", {"host": host},
                                      ACTIONS["external"].format(host=host)))
         if img is not None:
-            checks += _match_checks(i, find_matches(rows, product, fingerprint(img), vec, th),
-                                    shared_slot(i, len(images)))
+            found.append((i, find_matches(rows, product, fingerprint(img), vec, th)))
+    all_matches = [m for _, ms in found for m in ms]
+    known = owners_of(all_matches) if owners_of and all_matches else None
+    for i, ms in found:
+        checks += _match_checks(i, label(ms, known), shared_slot(i, len(images)))
     return checks

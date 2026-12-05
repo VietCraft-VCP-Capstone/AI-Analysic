@@ -89,6 +89,8 @@ def platform_p0(live_db) -> float:
 
 def product_counts(live_db, product_oid) -> Tuple[int, int]:
     rated = _rated(live_db["reviews"].find({"product_id": product_oid}, {"order_id": 1, "rating": 1}))
+    if not rated:
+        return _count_good([])
     real = {o["_id"] for o in live_db["orders"].find(
         {"_id": {"$in": [oid for oid, _ in rated]}, **LOC_DON_THAT}, {"_id": 1})}
     return _count_good([r for oid, r in rated if oid in real])

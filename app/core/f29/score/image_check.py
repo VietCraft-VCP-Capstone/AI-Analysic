@@ -1,10 +1,10 @@
 from concurrent.futures import ThreadPoolExecutor, wait
 
 from app.core.f29.score.scoring import normalize_image
-from app.core.f29.shared.vision import dhash, flatten, hamming, quality, quality_issues
+from app.core.f29.checks.duplicates import as_row, fingerprint, match_level, thresholds
+from app.core.f29.shared.vision import flatten, quality, quality_issues
 
 BUDGET_S = 1.5
-DUP_HAMMING = 5
 THREADS = 4
 
 
@@ -23,8 +23,7 @@ def unique(urls):
 def item_of(img, vec) -> dict | None:
     if img is None:
         return None
-    rgb = flatten(img)
-    return {"vec": vec, "display": quality(rgb), "dhash": format(dhash(rgb), "016x")}
+    return {"vec": vec, "display": quality(flatten(img)), "fp": fingerprint(img)}
 
 
 def _safe(fetch, url):
@@ -42,14 +41,20 @@ def _fetch_all(urls, fetch, budget):
     return [f.result() if f.done() else None for f in futures]
 
 
-def _row(url, item, hashes):
+def _dup_of(fp: dict, seen: list[tuple[int, dict]]) -> int | None:
+    th = thresholds()
+    return next((i for i, row in seen if match_level(fp, None, row, th)), None)
+
+
+def _row(i, url, item, seen):
     row = {"url": url, "duplicate": False, "issues": []}
     if item is None:
         return row
-    h = int(item["dhash"], 16)
-    row["duplicate"] = any(hamming(h, o) <= DUP_HAMMING for o in hashes)
-    hashes.append(h)
-    row["issues"] = [i["code"] for i in quality_issues(item["display"])]
+    dup_of = _dup_of(item["fp"], seen)
+    if dup_of is not None:
+        row |= {"duplicate": True, "dup_of": dup_of}
+    seen.append((i, as_row(item["fp"], None)))
+    row["issues"] = [q["code"] for q in quality_issues(item["display"])]
     return row
 
 
@@ -58,8 +63,8 @@ def analyze(urls: list[str], fetch, budget: float = BUDGET_S) -> dict:
     if not uniq:
         return {"state": "seller_missing", "useful": 0, "images": [], "method": "heuristic"}
     loaded = _fetch_all(uniq, fetch, budget)
-    hashes: list[int] = []
-    images = [_row(url, item, hashes) for url, item in zip(uniq, loaded)]
+    seen: list[tuple[int, dict]] = []
+    images = [_row(i, url, item, seen) for i, (url, item) in enumerate(zip(uniq, loaded))]
     done = [item for item in loaded if item is not None]
     useful = sum(counts_as_useful(r) for r in images)
     return {
