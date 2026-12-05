@@ -33,7 +33,7 @@ TRONG_SO_KY_TU = 0.6        # cụm ký tự giúp bắt "tshirt"/"t-shirt" như
 TRONG_SO_MO_TA = 0.5        # mô tả hay là văn mẫu của shop nên nhẹ hơn tên
 TAN_SUAT_LY_DO = 0.5        # từ có ở từ nửa số sản phẩm CÙNG LOẠI trở lên là từ chung của loại, không làm lý do
 CACHE_GIAY = 300
-Z_TANG_TOC = 3.5            # modified z của Iglewicz–Hoaglin (NIST 1.3.5.17); chọn trên Olist 2017 (báo nhầm ≤ 2%), chấm 2018: báo nhầm 1,2%, 55% cảnh báo đúng
+Z_TANG_TOC = 3.5            # modified z của Iglewicz–Hoaglin (NIST 1.3.5.17); chọn trên Olist 2017 (báo nhầm ≤ 2%), chấm 2018: báo nhầm 1,15%, 54% cảnh báo đúng (05/12, có điều kiện hơn tuần liền trước)
 TUAN_TOI_THIEU = 4
 LANG_GIENG_TAG = 10
 TOI_THIEU_SHOP_NHOM = 6
@@ -197,6 +197,25 @@ class MayGiong:
                     and not (nho and self.loai_nho[j] and self.loai_nho[j] != nho)), default=(0.0, None))
         return j, s
 
+    def ly_do_khong_khop(self, listing_id: str, shop_id: str) -> Optional[str]:
+        """khop_nhat không ra mẫu nào thì vì sao: "material" / "subkind" = có bán cùng loại nhưng khác chất liệu / loại nhỏ; None = chưa bán loại này."""
+        i = self.vi_tri.get(listing_id)
+        if i is None or self.x is None:
+            return None
+        loai = self.dong[i].get("product_type_id")
+        cung = [j for j, r in enumerate(self.dong) if r["shop_id"] == shop_id and r.get("product_type_id") == loai]
+        if not cung:
+            return None
+        return "material" if any(self.khac_chat_lieu(i, j) for j in cung) else "subkind"
+
+    def giong_nhat(self, listing_id: str, shop_id: str) -> float:
+        """Độ giống cao nhất với một sản phẩm bất kỳ của shop_id, không bó cùng loại."""
+        i = self.vi_tri.get(listing_id)
+        if i is None or self.x is None:
+            return 0.0
+        sim = (self.x @ self.x[i].T).toarray().ravel()
+        return max((float(sim[j]) for j, r in enumerate(self.dong) if r["shop_id"] == shop_id), default=0.0)
+
     def doi_thu_truc_tiep(self, listing_id: str, k: int = SO_DOI_THU) -> List[Dict[str, Any]]:
         i = self.vi_tri.get(listing_id)
         return [{
@@ -323,6 +342,7 @@ def diem_de_doa(may: MayGiong, listing_id: str, shop_toi: str) -> Optional[Dict[
         "near_identical": trung,
         "matched_product_id": may.dong[j]["listing_id"] if j is not None else None,
         "matched_title": may.dong[j].get("title") if j is not None else None,
+        "unmatched_reason": may.ly_do_khong_khop(listing_id, shop_toi) if j is None else None,
         "price_gap_pct": lech,
     }
 
@@ -335,7 +355,7 @@ def thu_tu_de_doa(th: Optional[Dict[str, Any]]) -> Tuple[int, float, int]:
 
 
 def tang_dot_bien(tuan: Dict[str, List[float]]) -> List[Dict[str, Any]]:
-    """Shop có tuần gần nhất bán vượt hẳn các tuần trước: z-score bền (trung vị, MAD), tối thiểu TUAN_TOI_THIEU tuần có đơn."""
+    """Shop có tuần gần nhất bán vượt hẳn các tuần trước và hơn tuần liền trước: z-score bền (trung vị, MAD), tối thiểu TUAN_TOI_THIEU tuần có đơn."""
     ra = []
     for sid, xs in tuan.items():
         truoc, cuoi = np.array(xs[:-1], dtype=float), float(xs[-1])
@@ -344,7 +364,8 @@ def tang_dot_bien(tuan: Dict[str, List[float]]) -> List[Dict[str, Any]]:
         giua = float(np.median(truoc))
         do_lech = 1.4826 * float(np.median(np.abs(truoc - giua))) or max(1.0, 0.5 * giua)
         z = (cuoi - giua) / do_lech
-        if z >= Z_TANG_TOC and cuoi >= giua + 3:
+        # Phải hơn cả tuần liền trước: đang giảm từ đỉnh thì không gọi là tăng, dù còn cao hơn mức thường.
+        if z >= Z_TANG_TOC and cuoi >= giua + 3 and cuoi > truoc[-1]:
             ra.append({"shop_id": sid, "last_week": int(cuoi), "baseline": round(giua, 1),
                        "ratio": round(cuoi / giua, 1) if giua else None, "z": round(z, 1),
                        # Ngưỡng báo, để FE vẽ biểu đồ kiểm soát: vượt mức này mới gọi là bán vọt.
