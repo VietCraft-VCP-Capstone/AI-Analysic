@@ -15,9 +15,9 @@ from app.core.f29.score import image_check
 from app.core.f29 import constants
 from app.core.f29.score import factors
 from app.core.f29.score.price import product_group
-from app.core.f29.checks import describe, duplicates, image_match, make_check, print_check
+from app.core.f29.checks import describe, dup_owner, duplicates, image_match, make_check, print_check
 from app.core.f29.checks.duplicates import fingerprint
-from app.core.f29.paths import F29, MODELS
+from app.core.f29.paths import F29
 from app.core.f29.shared import embedder, image_fetch, image_load, vision
 
 
@@ -130,7 +130,6 @@ def apply(rows: list[dict], checks: list[dict]) -> list[dict]:
 
 
 DEFAULT_BUDGET = 25.0
-THRESHOLDS = MODELS / "i_dupes" / "v1" / "thresholds.json"
 ARTIFACTS = {"b1": "b1_type/v1", "b2": "b2_material/v1", "i": "i_dupes/v1", "im": image_match.VERSION}
 NA_ACTION = "Chưa kiểm được mục này do lỗi hệ thống."
 
@@ -190,10 +189,11 @@ def _mean(vecs: list) -> np.ndarray | None:
     return m / max(float(np.linalg.norm(m)), 1e-12)
 
 
-def _duplicates(product: dict, image_urls: list[str], imgs: dict, vecs: list, index: bool) -> list[dict]:
+def _duplicates(product: dict, image_urls: list[str], imgs: dict, vecs: list, index: bool, live_db) -> list[dict]:
     db = constants.store_db()
     images = [(u, imgs.get(u)) for u in image_urls]
-    checks = duplicates.check_product(db, product, images, vecs, json.loads(THRESHOLDS.read_text("utf-8")))
+    checks = duplicates.check_product(db, product, images, vecs, duplicates.thresholds(),
+                                      lambda ms: dup_owner.owners(live_db, ms))
     items = [(u, "product", fingerprint(img), v) for (u, img), v in zip(images, vecs) if img is not None]
     if index:
         duplicates.index_images(db, product, items, keep_urls=image_urls)
@@ -216,7 +216,7 @@ def _checks(product: dict, variants: list, live_db, image_urls: list[str], image
         *_safe("describe", "description",
                lambda: describe.check_listing(product, _mean(vecs), title_vec)),
         *_safe("image_match", "image", lambda: image_match.image_checks(vecs, title_vec, group)),
-        *_safe("duplicates", "duplicate", lambda: _duplicates(product, image_urls, imgs, vecs, index)),
+        *_safe("duplicates", "duplicate", lambda: _duplicates(product, image_urls, imgs, vecs, index, live_db)),
     ]
     return _plain(checks)
 

@@ -15,7 +15,7 @@ from bson import ObjectId
 
 from app.api.v1 import _live
 from app.api.v1._materials import chuan_hoa, tap_chuan
-from app.api.v1._competitor_ai import diem_de_doa, may_giong, tang_dot_bien, thu_tu_de_doa
+from app.api.v1._competitor_ai import NGUONG_GIONG, diem_de_doa, may_giong, tang_dot_bien, thu_tu_de_doa
 from app.api.v1._live import LOC_DON_THAT, LOC_SP_THAT, _so, la_shop_live
 from app.api.v1._mart import db
 from app.api.v1._template import build_meta, mart_not_ready, meta_from_record, not_found, ok
@@ -509,9 +509,12 @@ def theo_doi_live(shop_id: str, gioi_han: int) -> Dict[str, Any]:
     for r in dong:
         sp_theo_shop[r["shop_id"]].append(r)
     tag_toi = sorted({t for r in dong if r["shop_id"] == shop_id for t in r["tags"]})
-    canh_bao = tinh_canh_bao(dong, [{"_id": shop_id, "owner_id": chu}], followers, now)
-    # AI: chấm mức cạnh tranh, mức cao lên đầu; cùng mức thì giống hơn trước, rồi mới đăng trước.
     may = may_giong(dong, mo_ta_live, ten_tag_live)
+    # Chỉ trùng từ khoá (khác loại hàng) thì AI phải thấy giống một phần với một mẫu của tôi: từ chung như "sang trọng" không kéo sticker vào.
+    def cung_ngach(a: dict) -> bool:
+        return a["matched_type"] is not None or may.giong_nhat(a["listing_id"], shop_id) >= NGUONG_GIONG
+    canh_bao = [a for a in tinh_canh_bao(dong, [{"_id": shop_id, "owner_id": chu}], followers, now) if cung_ngach(a)]
+    # AI: chấm mức cạnh tranh, mức cao lên đầu; cùng mức thì giống hơn trước, rồi mới đăng trước.
     for a in canh_bao:
         a["threat"] = diem_de_doa(may, a["listing_id"], shop_id)
     canh_bao.sort(key=lambda a: a["listed_at"] or "", reverse=True)
@@ -521,7 +524,8 @@ def theo_doi_live(shop_id: str, gioi_han: int) -> Dict[str, Any]:
 
     # Dòng thời gian 8 tuần: mọi sản phẩm mới của shop đang theo dõi; hàng cùng ngách thì kèm mức cạnh tranh.
     moc8 = now - timedelta(weeks=8)
-    ngach8 = {a["listing_id"]: a for a in tinh_canh_bao(dong, [{"_id": shop_id, "owner_id": chu}], followers, now, cua_so_ngay=56)}
+    ngach8 = {a["listing_id"]: a for a in tinh_canh_bao(dong, [{"_id": shop_id, "owner_id": chu}], followers, now, cua_so_ngay=56)
+              if cung_ngach(a)}
     theo_ma = {r["listing_id"]: r for r in dong}
 
     def ra_mat(m: str) -> List[Dict[str, Any]]:

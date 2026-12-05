@@ -18,7 +18,7 @@ import threading
 import time
 from collections import Counter, defaultdict
 from dataclasses import dataclass, field
-from typing import Any, Dict, List, Optional, Sequence, Tuple
+from typing import Any, Callable, Dict, List, Optional, Sequence, Set, Tuple
 
 import numpy as np
 import pandas as pd
@@ -31,9 +31,12 @@ from app.services.f42.vi_text import clean_tokens, normalize_nfc, strip_accents
 TOP_K = 40                 # số ứng viên lấy ra trước khi lọc
 MIN_SIM = 0.18             # độ tương đồng cosine tối thiểu để được coi là "tương đồng"
 REL_SIM = 0.55             # chỉ giữ tin có sim >= REL_SIM * sim của tin giống nhất
+P50_EXTRA_SIM_POW = 2      # trung vị tin Tiki nghiêng mạnh về tin giống nhất (sim^4); khoảng giá vẫn dùng sim^2
 MIN_COMPARABLES = 3        # dưới mức này coi như không đủ dữ liệu
 PRICE_MIN, PRICE_MAX = 1_000, 200_000_000
 LIVE_REFRESH_S = 300
+FALLBACK_TTL_S = 3600
+VIETCRAFT_SOURCES = ("vietcraft", "vietcraft_sold")
 MARKET_FRESH_DAYS = 14     # chỉ dùng giá cào trong 14 ngày gần nhất
 
 # Từ đứng đầu tiêu đề nhưng không phải tên sản phẩm
@@ -108,6 +111,8 @@ class ComparableEstimate:
     brand_median: Optional[int] = None
     dominant_group: Optional[str] = None
     category_votes: Dict[str, float] = field(default_factory=dict)
+    removed: Set[str] = field(default_factory=set)  # item_key các tin đã loại (người bán bỏ chọn + AI)
+    ai_removed: int = 0
     match_note: Optional[str] = None   # vd chưa có dữ liệu đúng mẫu máy, đang tham khảo cùng hãng
 
     @property
@@ -142,6 +147,39 @@ _PRICE_DEFINING_MATERIALS = ("vàng", "bạc", "ngọc", "đá mã não", "đá 
 EXACT_MIN_SOLD = 20      # 1 tin ĐÚNG mẫu đã bán >= 20 cái là đủ căn cứ (Tiki gộp mọi người bán vào 1 tin)
 
 
+def item_key(title: str) -> str:
+    """Khoá nhận ra một tin minh chứng giữa các lượt tính (response chỉ trả 140 ký tự đầu của tiêu đề)."""
+    return _prep((title or "")[:140])
+
+
+# Thông số làm giá khác hẳn: sạc 10000mAh không so với 24000mAh, bình 500ml không so với nồi 5 lít
+_SPEC_UNIT = {"mah": ("pin", 1), "ml": ("dung tích", 1), "l": ("dung tích", 1000), "lit": ("dung tích", 1000),
+              "lít": ("dung tích", 1000), "gb": ("bộ nhớ", 1), "tb": ("bộ nhớ", 1024)}
+_SPEC_RE = re.compile(r"(?<![\w.,])(\d+(?:[.,]\d+)*)\s*(mah|ml|lít|lit|l|gb|tb)(?!\w)")
+SPEC_TOLERANCE = 1.25
+
+
+def specs(title: str) -> Dict[str, List[float]]:
+    out: Dict[str, List[float]] = {}
+    for num, unit in _SPEC_RE.findall(normalize_nfc(title or "").lower()):
+        if unit in ("mah", "ml"):
+            num = re.sub(r"[.,](?=\d{3}(\D|$))", "", num)   # "10.000mAh" là mười nghìn
+        try:
+            value = float(num.replace(",", "."))
+        except ValueError:
+            continue
+        kind, scale = _SPEC_UNIT[unit]
+        out.setdefault(kind, []).append(value * scale)
+    return out
+
+
+def specs_match(wanted: Dict[str, List[float]], title: str) -> bool:
+    """Tin không ghi thông số thì giữ; có ghi thì phải có ít nhất một giá trị gần với của người bán."""
+    got = specs(title)
+    return all(kind not in got or any(v / SPEC_TOLERANCE <= x <= v * SPEC_TOLERANCE for x in got[kind] for v in values)
+               for kind, values in wanted.items())
+
+
 def _contains(text_prepped: str, phrase_prepped: str) -> bool:
     return f" {phrase_prepped} " in f" {text_prepped} "
 
@@ -169,6 +207,9 @@ def _type_head(prep: str) -> List[str]:
     if not head2 or head2[0] not in _GENERIC_HEAD:
         return head2
     head3 = _head_tokens(prep, 3)
+    # "áo kiểu" đã là tên loại; "tay phồng", "cổ chữ V", "nữ" là mô tả. Giữ làm tên loại thì "Áo kiểu nữ tay phồng" bị loại
+    if head2 == ["ao", "kieu"]:
+        return head2
     # Từ thứ 3 là mô tả kiểu dáng ("váy đầm KIỂU dáng đơn giản") thì không phải loại sản phẩm:
     # giữ lại từ đó làm mọi tin "váy đầm ..." trên Tiki bị loại vì không bắt đầu bằng "váy đầm kiểu"
     return head3[:2] if len(head3) == 3 and head3[2] in _STYLE_WORDS else head3
@@ -189,6 +230,24 @@ def _same_product_type(q_head: List[str], c_prep: str) -> bool:
     if q_head[0] in _GENERIC_HEAD:
         return c_head == q_head
     return c_head[0] == q_head[0]
+
+
+def _skippable_type_words(query: str) -> Tuple[str, ...]:
+    """
+    Từ chen giữa tên loại làm tin cùng loại bị loại: "Quần dài ống rộng lụa" ~ "Quần lụa ống rộng".
+    Chỉ trả về khi bỏ đi rồi tên loại vẫn còn từ 2 chữ ("quần dài" mà bỏ "dài" thì lẫn cả quần short).
+    """
+    from app.services.f42.pricing_engine import detect_material
+
+    prep = _prep(query)
+    words = set(_prep(detect_material(query) or "").split())
+    if prep.startswith("quan dai "):
+        words.add("dai")
+    return tuple(sorted(words)) if words and len(_type_head(_drop_words(prep, words))) >= 2 else ()
+
+
+def _drop_words(prep: str, words) -> str:
+    return " ".join(t for t in prep.split() if t not in words)
 
 
 def weighted_quantile(values: np.ndarray, weights: np.ndarray, q: float) -> float:
@@ -290,9 +349,10 @@ class ComparableIndex:
     """Chỉ mục TF-IDF (từ + cụm 2 từ) trên tiêu đề sản phẩm, singleton lười nạp."""
 
     _instance: Optional["ComparableIndex"] = None
+    _fallback: Tuple[float, Optional["ComparableIndex"]] = (0.0, None)
     _lock = threading.Lock()
 
-    def __init__(self, df: pd.DataFrame):
+    def __init__(self, df: pd.DataFrame, fit_preps: Optional[List[str]] = None):
         df = df.copy()
         df["price"] = pd.to_numeric(df["price"], errors="coerce")
         df = df[(df["price"] >= PRICE_MIN) & (df["price"] <= PRICE_MAX)]
@@ -314,10 +374,16 @@ class ComparableIndex:
         self.vectorizer = TfidfVectorizer(
             ngram_range=(1, 2), min_df=2, max_df=0.4, sublinear_tf=True, dtype=np.float32
         )
-        self.matrix: csr_matrix = self.vectorizer.fit_transform(self.preps)
-        self.doc_freq = np.asarray((self.matrix > 0).sum(axis=0)).ravel()
+        fit_matrix = self.vectorizer.fit_transform(fit_preps or self.preps)
+        if not fit_preps:
+            self.matrix: csr_matrix = fit_matrix
+        elif self.preps:
+            self.matrix = self.vectorizer.transform(self.preps)
+        else:
+            self.matrix = csr_matrix((0, fit_matrix.shape[1]), dtype=np.float32)
+        self.doc_freq = np.asarray((fit_matrix > 0).sum(axis=0)).ravel()
         self.vocab = self.vectorizer.vocabulary_
-        self.n_docs = self.matrix.shape[0]
+        self.n_docs = fit_matrix.shape[0]
 
         # Phần dữ liệu sống của sàn
         # (rows, matrix) gán MỘT lần: endpoint chạy trong threadpool, gán 2 biến riêng lẻ từng để
@@ -332,7 +398,7 @@ class ComparableIndex:
 
     # ------------------------------------------------------------------ build
     @classmethod
-    def get(cls) -> Optional["ComparableIndex"]:
+    def get(cls, db_data: Any = None) -> Optional["ComparableIndex"]:
         if cls._instance is not None:
             return cls._instance
         with cls._lock:
@@ -340,7 +406,31 @@ class ComparableIndex:
                 df = cls._load_external_corpus()
                 if df is not None and len(df) > 50:
                     cls._instance = ComparableIndex(df)
+                    cls._fallback = (0.0, None)
+            if cls._instance is None and db_data is not None:
+                return cls._get_fallback(db_data)
         return cls._instance
+
+    @classmethod
+    def _get_fallback(cls, db_data: Any) -> Optional["ComparableIndex"]:
+        import logging
+        ts, inst = cls._fallback
+        if inst is not None and time.time() - ts < FALLBACK_TTL_S:
+            return inst
+        log = logging.getLogger(__name__)
+        try:
+            preps = [r["prep"] for r in load_market_rows(db_data)]
+            if len(preps) <= 50:
+                log.warning("f42.tiki_corpus_missing: chi co %d gia trong MongoDB, khong du de so", len(preps))
+                return None
+            empty = pd.DataFrame(columns=["listing_id", "group", "title", "price", "sold"])
+            inst = ComparableIndex(empty, fit_preps=preps)
+        except Exception as exc:  # noqa: BLE001
+            log.warning("f42.tiki_corpus_missing: %s: %s", type(exc).__name__, exc)
+            return None
+        log.warning("f42.tiki_corpus_missing: thieu tiki23/tiki26.parquet, dung %d gia trong MongoDB", len(preps))
+        cls._fallback = (time.time(), inst)
+        return inst
 
     @staticmethod
     def _load_external_corpus() -> Optional[pd.DataFrame]:
@@ -517,7 +607,8 @@ class ComparableIndex:
                 return t
         return None
 
-    def search_detail(self, query: str, top_k: int = TOP_K, exclude_idx: Optional[int] = None):
+    def search_detail(self, query: str, top_k: int = TOP_K, exclude_idx: Optional[int] = None, wide: bool = False,
+                      skip: Tuple[str, ...] = ()):
         """
         Tin để so giá + ghi chú khi phải nới điều kiện + cờ "đúng mẫu".
         Lọc theo bậc, bậc trên đủ dữ liệu thì dùng, không thì lùi và GHI RÕ thiếu gì:
@@ -532,9 +623,10 @@ class ComparableIndex:
         if q.nnz == 0:
             return [], None, False
         q_is_acc = _is_accessory(prep)
-        q_head = _type_head(prep)
-        type_strict = (lambda c: _head_tokens(c, len(q_head)) == q_head) if len(q_head) >= 2 else (lambda c: _same_product_type(q_head, c))
-        type_loose = lambda c: _same_product_type(q_head, c)  # noqa: E731
+        typed = _drop_words(prep, skip)   # chỉ để so tên loại; độ giống và lọc chất liệu vẫn dùng đủ chữ
+        q_head = _head_tokens(typed, 2) if wide else _type_head(typed)
+        type_loose = lambda c: _same_product_type(q_head, _drop_words(c, skip))  # noqa: E731
+        type_strict = (lambda c: _head_tokens(_drop_words(c, skip), len(q_head)) == q_head) if len(q_head) >= 2 else type_loose
         sig = self.model_signature(query)
         # Seller không ghi hãng/mẫu: mỗi thương hiệu tối đa 2 tin, để một hãng đắt (Yankee Candle 0,9–1,2 triệu)
         # không chiếm hết kết quả "nến thơm sáp đậu nành"
@@ -575,7 +667,7 @@ class ComparableIndex:
                 # Seller không ghi hãng: mức lọc phải có đủ MIN_COMPARABLES thương hiệu khác nhau — 2 hãng nến
                 # cao cấp không đủ đại diện cho "nến sáp đậu nành"
                 enough = len(hits) >= MIN_COMPARABLES and (
-                    not cap or len({self._brand_of(c, q_toks) for c in hits}) >= MIN_COMPARABLES)
+                    not cap or len({self._brand_of(c, q_toks, self._shared_tokens(hits)) for c in hits}) >= MIN_COMPARABLES)
                 if enough:
                     missing = [name for name, _ in attrs if all(name != n for n, _ in combo)]
                     note = (f"Chưa đủ dữ liệu đúng {', '.join(missing)} — đang tham khảo sản phẩm cùng loại khác "
@@ -612,7 +704,7 @@ class ComparableIndex:
                 out.append(c)
         return out
 
-    def _brand_of(self, c: Comparable, q_toks: set) -> str:
+    def _brand_of(self, c: Comparable, q_toks: set, shared: frozenset = frozenset()) -> str:
         """
         Thương hiệu = từ Latin hiếm đầu tiên trong tiêu đề (không có trong tên seller gõ); không có thì mỗi tin một nhóm.
         Chỉ xét từ KHÔNG DẤU ngay trong tiêu đề gốc, dài >= 4, có trong từ điển và không phải âm tiết tiếng Việt —
@@ -620,16 +712,24 @@ class ComparableIndex:
         """
         for t in clean_tokens(c.title):
             low = strip_accents(t)
-            if (t == low and len(low) >= 4 and low not in q_toks and self.vocab.get(low) is not None
+            # Hãng chỉ có ở tin mới cào (Anker, Hoco) không nằm trong từ điển kho cũ: nhận nếu nhiều tin cùng có
+            if (t == low and len(low) >= 4 and low not in q_toks and (self.vocab.get(low) is not None or low in shared)
                     and not _VI_SYLLABLE.fullmatch(low) and self._is_brandish(low)):
                 return low
         return _prep(c.title)
 
+    @staticmethod
+    def _shared_tokens(comps: Sequence[Comparable]) -> frozenset:
+        """Từ xuất hiện ở từ 2 tin trở lên (mỗi tin đếm một lần)."""
+        n = Counter(t for c in comps for t in {strip_accents(w) for w in clean_tokens(c.title)})
+        return frozenset(t for t, k in n.items() if k >= 2)
+
     def _cap_brands(self, comps: List[Comparable], q_toks: set, per_brand: int = 2) -> List[Comparable]:
         seen: Counter = Counter()
         out = []
+        shared = self._shared_tokens(comps)
         for c in comps:
-            b = self._brand_of(c, q_toks)
+            b = self._brand_of(c, q_toks, shared)
             if seen[b] < per_brand:
                 seen[b] += 1
                 out.append(c)
@@ -641,7 +741,7 @@ class ComparableIndex:
         if exclude_idx is not None:
             sims[exclude_idx] = 0.0
         k = min(top_k * 3, len(sims))
-        idx = np.argpartition(-sims, k - 1)[:k]
+        idx = np.argpartition(-sims, k - 1)[:k] if k else np.array([], dtype=int)
         sorted_idx = idx[np.argsort(-sims[idx])]
         for i in sorted_idx:
             if sims[i] <= 0:
@@ -672,7 +772,10 @@ class ComparableIndex:
             fresh_preps = {_prep(c.title) for c in fresh}
             out = [c for c in out if c.source != "tiki" or _prep(c.title) not in fresh_preps]
         out += fresh
-        out += self._snapshot_hits(self._live, q, match, q_is_acc, "vietcraft", top_k)
+        live = self._snapshot_hits(self._live, q, match, q_is_acc, "vietcraft", top_k)
+        # Cùng sản phẩm có cả trên sàn VietCraft lẫn Tiki: chỉ giữ giá trên sàn
+        live_preps = {_prep(c.title) for c in live}
+        out = [c for c in out if _prep(c.title) not in live_preps] + live
 
         out.sort(key=lambda c: c.similarity, reverse=True)
         # Etsy khớp theo từ khóa đã cào nên điểm giống luôn ~1: tính chỗ riêng, không chiếm top_k của tin trong nước
@@ -696,16 +799,66 @@ class ComparableIndex:
         return local + etsy[:config.ETSY_MAX_COMPARABLES]
 
     # --------------------------------------------------------------- estimate
-    def estimate(self, query: str, exclude_idx: Optional[int] = None) -> ComparableEstimate:
-        cands, note, exact_tier = self.search_detail(query, exclude_idx=exclude_idx)
+    def estimate(self, query: str, exclude_idx: Optional[int] = None, excluded: Optional[Set[str]] = None,
+                 judge: Optional[Callable[[List[str]], Set[str]]] = None, wide: bool = False,
+                 skip: Tuple[str, ...] = (),
+                 dead: Optional[Callable[[List[Optional[str]]], Set[str]]] = None) -> ComparableEstimate:
+        """`excluded`: item_key tin người bán bỏ chọn. `judge(tiêu đề)` trả các tiêu đề khác loại cần loại thêm.
+        `dead(link)` trả các link đã bị gỡ."""
+        cands, note, exact_tier = self.search_detail(query, exclude_idx=exclude_idx, wide=wide, skip=skip)
+        removed = set(excluded or ())
+        cands = [c for c in cands if item_key(c.title) not in removed]
+        if dead and cands:
+            gone = dead([c.url for c in cands])
+            cands = [c for c in cands if c.url not in gone]
+        wanted = specs(query)
+        if wanted and not exact_tier:   # đúng mẫu máy thì khác dung lượng vẫn là căn cứ
+            fit = [c for c in cands if specs_match(wanted, c.title)]
+            if sum(c.source != "etsy" for c in fit) >= MIN_COMPARABLES:
+                removed |= {item_key(c.title) for c in cands} - {item_key(c.title) for c in fit}
+                cands = fit
+        ai_removed = 0
+        if judge and cands:
+            off = {item_key(t) for t in judge([c.title for c in cands])}
+            kept = [c for c in cands if item_key(c.title) not in off]
+            ai_removed, cands = len(cands) - len(kept), kept
+            removed |= off
+        est = self._estimate_from(query, cands, note, exact_tier)
+        # Tên loại 3 chữ ("váy đầm maxi") quá hẹp nên không ra giá: thử lại với 2 chữ đầu, ghi rõ là tham khảo rộng
+        if not est.usable and not wide and len(_type_head(_drop_words(_prep(query), skip))) > 2:
+            broad = self.estimate(query, exclude_idx, excluded, judge, wide=True, skip=skip, dead=dead)
+            if broad.usable:
+                broad.confidence = "low"
+                broad.match_note = " ".join(filter(None, [
+                    "Chưa đủ sản phẩm đúng loại, đang tham khảo nhóm loại rộng hơn.", broad.match_note]))
+                return broad
+        if not est.usable and not wide and not skip and (words := _skippable_type_words(query)):
+            other = self.estimate(query, exclude_idx, excluded, judge, skip=words, dead=dead)
+            if other.usable:
+                other.confidence = "low"
+                other.match_note = " ".join(filter(None, [
+                    "Có ít sản phẩm trùng tên loại, đang tham khảo cả sản phẩm đặt tên hơi khác.", other.match_note]))
+                return other
+        est.removed, est.ai_removed = removed, ai_removed
+        return est
+
+    def _estimate_from(self, query: str, cands: List[Comparable], note: Optional[str],
+                       exact_tier: bool) -> ComparableEstimate:
         if not cands:
             return ComparableEstimate(comparables=[], match_note=note)
 
-        top_sim = cands[0].similarity
+        # Etsy khớp theo từ khóa đã cào nên điểm giống không so được với tin trong nước: không để nó đặt ngưỡng
+        local_sims = [c.similarity for c in cands if c.source != "etsy"]
+        top_sim = max(local_sims, default=cands[0].similarity)
         # Đã phải nới điều kiện (ghi chú) thì các tin đều chỉ "cùng loại": không lọc thêm theo tin giống nhất,
         # nếu không 1 tin rất giống (thớt teak) sẽ loại hết các tin còn lại (thớt gỗ khác) → không ra giá.
         floor = MIN_SIM if note else max(MIN_SIM, REL_SIM * top_sim)
-        comps = self._vet_etsy([c for c in cands if c.similarity >= floor])
+        # Tên dài, 1-2 tin trùng gần hết chữ kéo ngưỡng lên làm không đủ mẫu: lùi về ngưỡng tối thiểu (vẫn cùng loại)
+        if sum(s >= floor for s in local_sims) < MIN_COMPARABLES:
+            floor = MIN_SIM
+        # Tin trên sàn VietCraft chỉ cần qua ngưỡng tối thiểu, không bị tin Tiki giống hơn đẩy ra
+        comps = self._vet_etsy([c for c in cands
+                                if c.similarity >= (MIN_SIM if c.source in VIETCRAFT_SOURCES else floor)])
         sig = self.model_signature(query)
         is_exact = exact_tier
         exact = is_exact and sum(c.sold for c in comps) >= EXACT_MIN_SOLD
@@ -722,19 +875,27 @@ class ComparableIndex:
         sold = np.array([c.sold for c in comps])
         # Tin giống hơn và tin đã thực sự bán được (giá thị trường chấp nhận) nặng ký hơn
         w = sims ** 2 * (1.0 + 0.15 * np.log1p(sold))
-        w = w * np.array([config.ETSY_WEIGHT if c.source == "etsy" else 1.0 for c in comps])
+        w = w * np.array([config.ETSY_WEIGHT if c.source == "etsy"
+                          else config.VIETCRAFT_WEIGHT if c.source in VIETCRAFT_SOURCES else 1.0 for c in comps])
 
         # Lọc ngoại lai bằng MAD trên log-giá
         med = weighted_quantile(logp, w, 0.5)
         mad = weighted_quantile(np.abs(logp - med), w, 0.5)
         if mad > 0:
-            keep = np.abs(logp - med) <= 3.0 * 1.4826 * mad
+            # Vài tin sát giá nhau làm MAD gần 0: không coi giá lệch dưới 2 lần là ngoại lai
+            keep = np.abs(logp - med) <= max(3.0 * 1.4826 * mad, math.log(2))
             if keep.sum() >= MIN_COMPARABLES:
                 comps = [c for c, k in zip(comps, keep) if k]
                 logp, w, sims = logp[keep], w[keep], sims[keep]
 
         p25 = math.exp(weighted_quantile(logp, w, 0.25))
-        p50 = math.exp(weighted_quantile(logp, w, 0.50))
+        # Chỉ chia lại trọng số GIỮA các tin Tiki; phần của sàn VietCraft và Etsy (điểm giống không so được) giữ nguyên
+        w50 = w.copy()
+        tiki = np.array([c.source.startswith("tiki") for c in comps])
+        if tiki.any():
+            sharp = w[tiki] * sims[tiki] ** P50_EXTRA_SIM_POW
+            w50[tiki] = sharp * (w[tiki].sum() / sharp.sum())
+        p50 = math.exp(weighted_quantile(logp, w50, 0.50))
         p75 = math.exp(weighted_quantile(logp, w, 0.75))
         p90 = math.exp(weighted_quantile(logp, w, 0.90))
         n_eff = float(w.sum() ** 2 / (w ** 2).sum())

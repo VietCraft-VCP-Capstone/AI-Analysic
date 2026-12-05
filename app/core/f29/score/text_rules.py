@@ -55,12 +55,12 @@ TERMS = sorted(((cls, _words(w)) for cls, ws in MATERIALS.items() for w in ws),
                key=lambda t: -len(" ".join(t[1])))
 
 
-def _same(token: str, word: str) -> bool:
-    return token in (word, strip_accents(word))
+def _same(token: str, word: str, plain: bool = True) -> bool:
+    return token == word or (plain and token == strip_accents(word))
 
 
-def _at(tokens, i: int, words) -> bool:
-    return i + len(words) <= len(tokens) and all(_same(t, w) for t, w in zip(tokens[i:], words))
+def _at(tokens, i: int, words, plain: bool = True) -> bool:
+    return i + len(words) <= len(tokens) and all(_same(t, w, plain) for t, w in zip(tokens[i:], words))
 
 
 def _has_context(tokens, i: int) -> bool:
@@ -93,7 +93,7 @@ def _clause_hits(text: str, plain: bool) -> list[tuple[int, str]]:
     for cls, words in TERMS:
         for i in range(len(tokens) - len(words) + 1):
             span = set(range(i, i + len(words)))
-            if span & used or not _at(tokens, i, words) or _blocked(tokens, i, words, plain):
+            if span & used or not _at(tokens, i, words, plain) or _blocked(tokens, i, words, plain):
                 continue
             used |= span
             if not _negated(tokens, i):

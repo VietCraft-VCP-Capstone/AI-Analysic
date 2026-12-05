@@ -11,11 +11,15 @@ COST_MIN_PROFIT: float = float(os.getenv("F42_COST_MIN_PROFIT", 0.05))   # lãi 
 DEFAULT_TARGET_MARGIN: float = float(os.getenv("F42_DEFAULT_TARGET_MARGIN", 0.30))
 PRICE_ROUND_STEP: int = int(os.getenv("F42_PRICE_ROUND_STEP", 1000))
 
+# Giá trên chính sàn là căn cứ sát nhất: nặng ký hơn tin sàn ngoài cùng độ giống
+VIETCRAFT_WEIGHT: float = float(os.getenv("F42_VIETCRAFT_WEIGHT", 3.0))
+LLM_FILTER_ENABLED: bool = os.getenv("F42_LLM_FILTER", "1") != "0"  # AI loại tin khác loại khỏi minh chứng
+LINK_CHECK_ENABLED: bool = os.getenv("F42_LINK_CHECK", "1") != "0"      # bỏ tin Tiki đã gỡ khỏi minh chứng
 # Etsy là nguồn tham khảo PHỤ (thị trường quốc tế, thường cao hơn trong nước): trọng số thấp và đối chiếu với giá trong nước
 ETSY_WEIGHT: float = float(os.getenv("F42_ETSY_WEIGHT", 0.4))
 ETSY_MAX_COMPARABLES: int = int(os.getenv("F42_ETSY_MAX_COMPARABLES", 8))
-ETSY_PRICE_BAND_LOW: float = float(os.getenv("F42_ETSY_PRICE_BAND_LOW", 0.4))     # × trung vị giá trong nước
-ETSY_PRICE_BAND_HIGH: float = float(os.getenv("F42_ETSY_PRICE_BAND_HIGH", 2.5))
+ETSY_PRICE_BAND_LOW: float = float(os.getenv("F42_ETSY_PRICE_BAND_LOW", 0.5))     # × trung vị giá trong nước
+ETSY_PRICE_BAND_HIGH: float = float(os.getenv("F42_ETSY_PRICE_BAND_HIGH", 1.8))
 ETSY_MIN_FAVORERS: int = int(os.getenv("F42_ETSY_MIN_FAVORERS", 5))               # lượt yêu thích tối thiểu để coi là tin hợp lệ
 
 CATEGORY_MIN_SCORE: float = float(os.getenv("F42_CATEGORY_MIN_SCORE", 0.25))

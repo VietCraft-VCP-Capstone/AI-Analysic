@@ -35,6 +35,7 @@ from app.services.f38.f38_trends_stl import load_vietcraft_real_sold_map, tra_cu
 
 MAX_KEYWORDS = 15
 ONSITE_SEARCH_DAYS = 30
+RISING_QUERIES_MAX_AGE_DAYS = 90
 
 log = logging.getLogger("f38_seasonal")
 
@@ -261,7 +262,7 @@ def tinh_opportunity_keywords(
         catalog_occasion=occasion_kw_items,
         seeds=occasion_seeds,
         seasonal_trends=seasonal_kws,
-        rising_related=_load_rising_queries(),
+        rising_related=_load_rising_queries(hom_nay),
         onsite_queries=_load_onsite_queries(hom_nay),
         f42_keywords=sorted({normalize_kw(k) for ml in f42_listings for k in (ml.get("keywords") or [])}),
         catalog_general=general_kw_items,
@@ -598,12 +599,15 @@ def _load_f42_listings(hom_nay: date, fresh_since_dt) -> List[Dict[str, Any]]:
         return []
 
 
-def _load_rising_queries() -> List[str]:
+def _load_rising_queries(hom_nay: Optional[date] = None) -> List[str]:
     try:
         data_db = _data_db()
         if data_db is None:
             return []
-        rows = data_db["trend_related"].find({"kind": "rising"}, {"_id": 0, "query": 1}).limit(500)
+        query: Dict[str, Any] = {"kind": "rising"}
+        if hom_nay is not None:
+            query["observed_on"] = {"$gte": cutoff_utc_dt(hom_nay, RISING_QUERIES_MAX_AGE_DAYS)}
+        rows = data_db["trend_related"].find(query, {"_id": 0, "query": 1}).sort("observed_on", -1).limit(500)
         return [str(r.get("query") or "") for r in rows]
     except Exception as exc:  # noqa: BLE001
         log.warning("seasonal: trend_related unavailable: %s", exc)

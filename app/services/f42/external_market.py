@@ -10,7 +10,8 @@ import pandas as pd
 
 from app.services.f42.vi_text import clean_tokens, normalize_nfc, strip_accents
 
-TIKI_CLEAN_DIR = Path(__file__).resolve().parents[4] / "data-li" / "data-li" / "clean"
+# Nằm trong repo để ảnh Docker có sẵn; chỉ giữ các cột dùng khi chạy (không mô tả, không tên người bán)
+TIKI_CLEAN_DIR = Path(__file__).resolve().parents[2] / "data" / "f42_corpus"
 TIKI23_PATH = TIKI_CLEAN_DIR / "tiki23.parquet"
 TIKI26_PATH = TIKI_CLEAN_DIR / "tiki26.parquet"
 

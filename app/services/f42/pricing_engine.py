@@ -149,9 +149,10 @@ MAX_PRICE_POINTS = 60
 
 
 def evidence_items(comps: Sequence[Any], k: int = 8) -> List[ComparableItem]:
-    """k tin giống nhất, tin đã bán được xếp trước (giá đã có người trả mới là căn cứ mạnh)."""
-    top = list(comps)[:k]
-    top.sort(key=lambda c: (c.sold <= 0, -c.similarity))
+    """k tin làm minh chứng: sàn VietCraft trước, rồi tin đã bán được (giá đã có người trả), rồi tin giống nhất."""
+    other = lambda c: not c.source.startswith("vietcraft")  # noqa: E731
+    top = sorted(comps, key=other)[:k]
+    top.sort(key=lambda c: (other(c), c.sold <= 0, -c.similarity))
     return [ComparableItem(title=c.title[:140], price=int(round(c.price)), similarity=round(c.similarity, 3),
                            source=SOURCE_LABELS.get(c.source, "Thị trường TMĐT"), sold=int(c.sold or 0), url=c.url)
             for c in top]
@@ -171,7 +172,8 @@ def _apply_cost_floor(
     """
     Nhìn từ giá vốn `blank_cost` (đã gồm phí sàn): hoà vốn → lãi tối thiểu → biên mong muốn.
     Gợi ý = trung vị thị trường nhưng không thấp hơn giá cho biên mong muốn; "Dễ bán" không thấp hơn
-    hoà vốn + lãi tối thiểu. Khi phải nâng giá, 4 mức vẫn tách nhau để seller còn thứ hạng để chọn.
+    hoà vốn + lãi tối thiểu. Giá đạt biên mong muốn vượt P75 mà P75 vẫn trên hoà vốn: dừng ở P75 để còn bán được.
+    P75 không quá hoà vốn: gợi ý theo giá vốn, 4 mức vẫn tách nhau để seller còn thứ hạng để chọn.
     """
     if blank_cost <= 0:
         return p25, p50, p75, p90
@@ -181,10 +183,11 @@ def _apply_cost_floor(
     p_low = round_price(blank_cost * (1 + min(m, cfg.COST_MIN_PROFIT)), step)
     market_p50, market_p75 = p50, p75
     raised = p50 < p_min
+    capped = blank_cost < p75 < p_min
     if raised:
-        p50 = p_min
+        p50 = p75 if capped else p_min
     p25 = min(max(p25, p_low), p50)
-    if raised:
+    if raised and not capped:
         p75 = max(p75, round_price(p50 * 1.08, step))
         p90 = max(p90, round_price(p75 * 1.08, step))
     else:
@@ -192,17 +195,15 @@ def _apply_cost_floor(
     if market_p50 < blank_cost * cfg.COST_FLOOR_RATIO:
         warnings.append("Giá thị trường của sản phẩm tương tự đang thấp hơn hoặc sát giá vốn của bạn.")
     if blank_cost > market_p75:
-        warnings.append("Giá vốn của bạn cao hơn 75% sản phẩm tương tự, sẽ khó cạnh tranh về giá.")
-    elif raised and p_min > market_p75:
-        warnings.append("Giá để đạt biên lãi mong muốn cao hơn 75% sản phẩm tương tự, sẽ khó cạnh tranh về giá.")
+        warnings.append("Giá vốn của bạn cao hơn giá của đa số sản phẩm tương tự, sẽ khó cạnh tranh.")
+    elif capped:
+        warnings.append("Muốn lãi như mong muốn thì phải bán đắt hơn đa số sản phẩm tương tự, nên giá gợi ý dừng ở mức giá cao thường gặp.")
     return p25, p50, p75, p90
 
 
 def _floor_note(market_p50: int, suggested: int, margin: Optional[float] = None) -> str:
     if suggested > market_p50:
-        m = config.DEFAULT_TARGET_MARGIN if margin is None else margin
-        return (f" Giá đề xuất đã được nâng lên {format_vnd(suggested)} để đạt biên lãi mong muốn "
-                f"{int(round(m * 100))}% trên giá vốn.")
+        return f" Giá đề xuất đã được nâng lên {format_vnd(suggested)} do giá vốn của bạn."
     return ""
 
 
@@ -229,12 +230,18 @@ def build_cost_analysis(res: "PricingResult", cost: float, commission: float, ma
         "tiers": {"low": tier(res.suggested_range.low), "rec": tier(rec),
                   "high": tier(res.suggested_range.high), "premium": tier(res.p90)},
         "position": None,
+        "max_cost": None,  # giá vốn cao nhất để bán ở trung vị thị trường mà vẫn đạt biên mong muốn
         "verdict": "no_market",
-        "verdict_text": "Chưa có dữ liệu thị trường, giá tính theo giá vốn cộng biên lãi.",
+        "verdict_text": "Chưa có sản phẩm để so sánh, giá tính bằng giá vốn cộng tiền lãi.",
     }
     mk = res.market
     if res.method == "cost_plus" or not mk:
         return out
+    # Profit for the selector's P25/P75 options follows market quantiles, even when
+    # the recommended price was raised to satisfy the seller's target margin.
+    for key, market_key in (("low", "p25"), ("high", "p75"), ("premium", "p90")):
+        out["tiers"][key] = tier(mk[market_key])
+    out["max_cost"] = int(mk["p50"] / fee / (1 + m))
     if rec <= mk["p25"]:
         out["position"] = "below_p25"
     elif rec <= mk["p50"]:
@@ -244,12 +251,18 @@ def build_cost_analysis(res: "PricingResult", cost: float, commission: float, ma
     else:
         out["position"] = "above_p75"
     be = out["break_even_price"]
-    if mk["p75"] < be:
-        out["verdict"], out["verdict_text"] = "loss", "Phần lớn sản phẩm tương tự bán thấp hơn giá vốn của bạn."
+    if mk["p75"] <= be:
+        out["verdict"], out["verdict_text"] = "loss", (
+            "Phần lớn sản phẩm tương tự bán không quá giá hoà vốn của bạn. "
+            "Giá gợi ý đang tính theo giá vốn, không phải giá thị trường.")
+    elif mk["p75"] < out["min_price"] and rec < out["min_price"]:
+        out["verdict"], out["verdict_text"] = "reduced", (
+            f"Giá gợi ý dừng ở mức giá cao thường gặp để còn dễ bán: lãi {out['tiers']['rec']['margin_pct']:g}%, "
+            f"thấp hơn mục tiêu {out['target_margin_pct']:g}%.")
     elif rec > mk["p75"]:
-        out["verdict"], out["verdict_text"] = "uncompetitive", "Giá để giữ biên lãi mong muốn cao hơn 75% thị trường."
+        out["verdict"], out["verdict_text"] = "uncompetitive", "Giá để lãi như mong muốn đang đắt hơn đa số sản phẩm tương tự."
     elif rec > mk["p50"]:
-        out["verdict"], out["verdict_text"] = "tight", "Giá gợi ý cao hơn trung vị thị trường để giữ biên lãi."
+        out["verdict"], out["verdict_text"] = "tight", "Giá gợi ý cao hơn mức giá giữa của thị trường để bạn vẫn đủ lãi."
     else:
         out["verdict"], out["verdict_text"] = "ok", "Giá gợi ý nằm trong mặt bằng thị trường và còn lãi."
     return out
@@ -272,8 +285,8 @@ def pricing_from_comparables(est: Any, blank_cost: float = 0.0, cfg=config,
             suggested_price=0,
             suggested_range=PriceRange(low=0, high=0),
             confidence="none",
-            warnings=["Chưa đủ sản phẩm tương đồng để định giá thị trường."],
-            explanation="Chưa đủ sản phẩm tương đồng đáng tin cậy trên thị trường.",
+            warnings=["Chưa đủ sản phẩm tương tự để so giá."],
+            explanation="Chưa đủ sản phẩm tương tự đáng tin cậy để so giá.",
             source_label="Chưa đủ dữ liệu",
         )
 
@@ -313,16 +326,16 @@ def pricing_from_comparables(est: Any, blank_cost: float = 0.0, cfg=config,
     if est.detected_product:
         parts[0] += f" cùng loại \"{est.detected_product}\""
     if est.detected_brand and est.brand_median:
-        parts.append(f"các tin cùng thương hiệu {est.detected_brand} có giá trung vị {format_vnd(est.brand_median)}")
+        parts.append(f"các tin cùng thương hiệu {est.detected_brand} có giá giữa là {format_vnd(est.brand_median)}")
     explanation = (
         "; ".join(parts)
-        + f". Giá thị trường P25: {format_vnd(m25)}, trung vị P50: {format_vnd(m50)}, P75: {format_vnd(m75)}."
+        + f". Đa số bán từ {format_vnd(m25)} đến {format_vnd(m75)}, mức giữa là {format_vnd(m50)}."
         + _floor_note(m50, p50, target_margin)
     )
 
     comparables = evidence_items(est.comparables)
 
-    source_label = f"Đối chiếu từ {est.n_used} sản phẩm tương đồng (Độ tương đồng TB {int(est.mean_similarity * 100)}%)"
+    source_label = f"So với {est.n_used} sản phẩm tương tự (giống trung bình {int(est.mean_similarity * 100)}%)"
 
     return PricingResult(
         mode="market" if est.confidence in ("high", "medium") else "market_low_confidence",
@@ -387,8 +400,8 @@ def compute_pricing(
         p25, p50, p75, p90 = _apply_cost_floor(p25, p50, p75, p90, blank_cost, warnings, cfg, target_margin)
 
         explanation = (
-            f"Dựa trên {sample_filtered} sản phẩm cùng danh mục trên sàn (sau khi lọc ngoại lai), "
-            f"khoảng giá phổ biến {format_vnd(m25)} – {format_vnd(m75)}, trung vị {format_vnd(m50)}. "
+            f"Dựa trên {sample_filtered} sản phẩm cùng danh mục trên sàn (đã bỏ các giá bất thường), "
+            f"khoảng giá phổ biến {format_vnd(m25)} – {format_vnd(m75)}, mức giữa {format_vnd(m50)}. "
             f"Mức đề xuất: {format_vnd(p50)}." + _floor_note(m50, p50, target_margin)
         )
 
@@ -423,7 +436,7 @@ def compute_pricing(
         warnings.append("Chưa tìm thấy sản phẩm tương tự để so giá thị trường.")
         explanation = (
             f"Chưa đủ dữ liệu sản phẩm tương tự. "
-            f"Giá được tính theo phương pháp định giá trên chi phí (Cost-Plus) "
+            f"Giá được tính theo giá vốn của bạn, "
             f"bằng cách cộng thêm {int(margin * 100)}% trên giá vốn {format_vnd(blank_cost)}."
         )
 
@@ -442,7 +455,7 @@ def compute_pricing(
             confidence="low",
             warnings=warnings,
             explanation=explanation,
-            source_label="Ước tính theo giá vốn (Cost-Plus)",
+            source_label="Ước tính theo giá vốn",
         )
 
     # Nhánh 3: Thiếu cả thị trường lẫn giá vốn
@@ -450,7 +463,7 @@ def compute_pricing(
         warnings.append("Không tìm thấy sản phẩm tương tự và chưa có giá vốn.")
         explanation = (
             "Chưa đủ dữ liệu để đề xuất giá. Chưa tìm thấy sản phẩm tương tự để so giá. Hãy ghi tiêu đề cụ thể hơn "
-            "(loại sản phẩm, thương hiệu, chất liệu, kích thước) hoặc nhập giá vốn để AI tính giá."
+            "(loại sản phẩm, thương hiệu, chất liệu, kích thước) hoặc nhập giá vốn để tính giá."
         )
         return PricingResult(
             mode="none",
