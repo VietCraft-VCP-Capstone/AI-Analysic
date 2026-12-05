@@ -170,6 +170,15 @@ def _metrics(th: dict, pos: np.ndarray, copies: list, orig: list, negs: list, n_
             "per_kind_B": per_kind}
 
 
+LIVE_KEYS = ("h", "h_alone", "color", "d")
+
+
+def _live_keys() -> dict:
+    path = OUT / "thresholds.json"
+    old = json.loads(path.read_text("utf-8")) if path.exists() else {}
+    return {k: old[k] for k in LIVE_KEYS if k in old}
+
+
 def main() -> None:
     t0 = time.time()
     origs = _originals()
@@ -188,7 +197,7 @@ def main() -> None:
     metrics = _metrics(th, pos[~cg], b_copies, orig, b_negs, int(grp.sum()))
     metrics |= {"excluded_near_dup_pairs": excluded, "seconds": round(time.time() - t0, 1)}
     OUT.mkdir(parents=True, exist_ok=True)
-    (OUT / "thresholds.json").write_text(json.dumps(th, indent=2) + "\n")
+    (OUT / "thresholds.json").write_text(json.dumps(th | _live_keys(), indent=2) + "\n")
     (OUT / "metrics.json").write_text(json.dumps(metrics, indent=2, ensure_ascii=False) + "\n")
     print(json.dumps(metrics, indent=2, ensure_ascii=False))
 

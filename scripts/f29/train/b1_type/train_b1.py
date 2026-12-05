@@ -9,7 +9,6 @@ from sklearn.linear_model import LogisticRegression
 from app.core.f29.checks import category as cat
 from app.core.f29.shared import embedder
 from scripts.f29.train.b1_type.b1_baseline import tfidf_probs
-from scripts.f29.train.b1_type.b1_card import card
 from scripts.f29.train.b1_type.b1_data import load, split_all
 from scripts.f29.train.b1_type.b1_stats import NAMES, compare, macro_f1, per_class, reject, scores
 
@@ -104,7 +103,6 @@ def main() -> None:
     if prompts is not None:
         np.save(out / "prompts.npy", prompts)
     (out / "metrics.json").write_text(json.dumps(metrics, ensure_ascii=False, indent=2), "utf-8")
-    (out / "card.md").write_text(card(metrics), "utf-8")
 
 
 if __name__ == "__main__":
