@@ -18,7 +18,7 @@ SOURCES = ("title", "description", "materials")
 CONFLICT_ID = "description_material:conflict"
 MISSING_ID = "description_material:missing"
 CONFLICT_ACTION = "Tên, mô tả và ô Chất liệu đang nêu chất liệu khác nhau. Chỉ giữ một chất liệu đúng."
-MISSING_ACTION = "Ghi rõ chất liệu trong mô tả hoặc ô Chất liệu."
+MISSING_ACTION = "Ghi rõ chất liệu trong tên hoặc mô tả."
 OK_ACTION = "Chất liệu khớp nhau."
 
 

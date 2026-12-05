@@ -7,9 +7,9 @@ from app.core.f29.checks import make_check
 from app.core.f29.paths import MODELS
 
 VERSION = "image_match/v1"
-ACTION = "Ảnh này không khớp tên sản phẩm. Thay bằng ảnh chụp đúng sản phẩm."
-SCOPE_ACTION = "AI chưa học loại hàng này nên ảnh được tính như cũ."
-OK_ACTION = "Ảnh khớp tên sản phẩm."
+ACTION = "Ảnh này có thể không đúng sản phẩm trong tên. Nếu là ảnh của sản phẩm khác thì nên thay. Bảng size, ảnh minh hoạ hay ảnh chi tiết thì giữ nguyên."
+SCOPE_ACTION = "AI chưa được huấn luyện cho loại hàng này, ảnh vẫn được tính điểm bình thường."
+OK_ACTION = "Ảnh phù hợp với tên sản phẩm."
 
 
 @cache

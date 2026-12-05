@@ -186,14 +186,15 @@ class MayGiong:
         return [(j, s) for s, j in ung if (nho and self.loai_nho[j]) or s >= NGUONG_KHONG_LY_DO or self._ly_do(i, j, 1)][:k]
 
     def khop_nhat(self, listing_id: str, shop_id: str) -> Tuple[Optional[int], float]:
-        """Sản phẩm cùng loại của shop_id giống listing_id nhất."""
+        """Sản phẩm cùng loại của shop_id giống listing_id nhất; như lang_gieng, bỏ hàng khác chất liệu hoặc khác loại nhỏ."""
         i = self.vi_tri.get(listing_id)
         if i is None or self.x is None:
             return None, 0.0
-        loai = self.dong[i].get("product_type_id")
+        loai, nho = self.dong[i].get("product_type_id"), self.loai_nho[i]
         sim = (self.x @ self.x[i].T).toarray().ravel()
         s, j = max(((float(sim[j]), j) for j, r in enumerate(self.dong)
-                    if r["shop_id"] == shop_id and r.get("product_type_id") == loai), default=(0.0, None))
+                    if r["shop_id"] == shop_id and r.get("product_type_id") == loai and not self.khac_chat_lieu(i, j)
+                    and not (nho and self.loai_nho[j] and self.loai_nho[j] != nho)), default=(0.0, None))
         return j, s
 
     def doi_thu_truc_tiep(self, listing_id: str, k: int = SO_DOI_THU) -> List[Dict[str, Any]]:

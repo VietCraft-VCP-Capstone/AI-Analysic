@@ -6,6 +6,7 @@ from PIL import Image, ImageOps
 from scipy.fft import dctn
 
 from app.core.f29.checks import make_check
+from app.core.f29.score import search_cache
 from app.core.f29.shared.vision import dhash, hamming
 
 
@@ -111,12 +112,21 @@ def index_images(db, product: dict, items: list[tuple], keep_urls: list[str] | N
     pid = _pid(product)
     keep = keep_urls if keep_urls is not None else [item[0] for item in items]
     db[INDEX].delete_many({"product_id": pid, "url": {"$nin": keep}})
+    docs = []
     for url, kind, fp, vec in items:
         if fp is None:
             continue
         doc = {**as_row(fp, vec), "product_id": pid, "url": url,
                "shop_id": str(product["shop_id"]), "kind": kind}
         db[INDEX].update_one({"product_id": pid, "url": url}, {"$set": doc}, upsert=True)
+        docs.append(doc)
+    _remember(db, pid, keep, docs)
+
+
+def _remember(db, pid: str, keep: list[str], docs: list[dict]) -> None:
+    fresh = {d["url"] for d in docs}
+    gone = lambda r: r.get("product_id") == pid and (r.get("url") not in keep or r.get("url") in fresh)
+    search_cache.update(search_cache.db_scope(db, INDEX), lambda rows: [r for r in rows if not gone(r)] + docs)
 
 
 def _cos(a, b) -> float | None:
@@ -153,8 +163,15 @@ def find_matches(rows: list[dict], product: dict, fp: dict, vec, th: dict) -> li
     return out
 
 
-def _match_checks(i: int, matches: list[dict]) -> list[dict]:
-    same = [m for m in matches if m["same_shop"]]
+SHARED_MIN_IMAGES = 3
+
+
+def shared_slot(i: int, n: int) -> bool:
+    return n >= SHARED_MIN_IMAGES and i == n - 1
+
+
+def _match_checks(i: int, matches: list[dict], shared: bool = False) -> list[dict]:
+    same = [] if shared else [m for m in matches if m["same_shop"]]
     other = [m for m in matches if not m["same_shop"]]
     out = []
     if same:
@@ -167,12 +184,17 @@ def _match_checks(i: int, matches: list[dict]) -> list[dict]:
     return out
 
 
-ROW_FIELDS = dict.fromkeys(("product_id", "shop_id", "content_sha", "vec", *ROW_HASH), 1)
+ROW_FIELDS = dict.fromkeys(("product_id", "shop_id", "url", "content_sha", "vec", *ROW_HASH), 1)
+
+
+
+def _index_rows(db) -> list[dict]:
+    return search_cache.per_db(db, INDEX, lambda: list(db[INDEX].find({}, ROW_FIELDS)))
 
 
 def check_product(db, product: dict, images: list[tuple], vecs: list, th: dict) -> list[dict]:
     checks = []
-    rows = list(db[INDEX].find({"product_id": {"$ne": _pid(product)}}, ROW_FIELDS)) \
+    rows = [r for r in _index_rows(db) if r.get("product_id") != _pid(product)] \
         if any(img is not None for _, img in images) else []
     for i, (url, img) in enumerate(images):
         vec = vecs[i] if i < len(vecs) else None
@@ -181,5 +203,6 @@ def check_product(db, product: dict, images: list[tuple], vecs: list, th: dict) 
             checks.append(make_check(f"duplicate_external:{i}", "duplicate", "warn", {"host": host},
                                      ACTIONS["external"].format(host=host)))
         if img is not None:
-            checks += _match_checks(i, find_matches(rows, product, fingerprint(img), vec, th))
+            checks += _match_checks(i, find_matches(rows, product, fingerprint(img), vec, th),
+                                    shared_slot(i, len(images)))
     return checks

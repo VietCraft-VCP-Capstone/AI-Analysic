@@ -16,7 +16,8 @@ TEXT_ASPECT = (0.1, 1.5)
 TEXT_HEIGHT = (8, 0.15)
 MIN_SIDE = 500
 MIN_SHARPNESS = 4.0
-BRIGHTNESS_RANGE = (0.25, 0.9)
+MAX_DARK_HIGHLIGHT = 0.5
+MAX_BRIGHTNESS = 0.9
 MIN_BORDER_UNIFORM = 0.4
 MIN_BRIGHT_CONTRAST = 0.02
 
@@ -85,6 +86,7 @@ def quality(img, native: bool = False) -> dict[str, float]:
         "img_aspect": w / h,
         "img_sharpness": math.log1p(float(cv2.Laplacian(g, cv2.CV_64F).var())),
         "img_brightness": float(g.mean()) / 255,
+        "img_highlight": float(np.percentile(g, 99)) / 255,
         "img_contrast": float(g.std()) / 255,
         "img_border_uniform": _border_uniform(g),
         "img_center_edges": _center_edges(g),
@@ -103,13 +105,11 @@ def hamming(a: int, b: int) -> int:
 
 
 def quality_issues(q) -> list[dict]:
-    lo_b, hi_b = BRIGHTNESS_RANGE
     flags = {
         "low_resolution": min(q["img_w"], q["img_h"]) < MIN_SIDE,
         "blurry": q["img_sharpness"] < MIN_SHARPNESS,
-        "too_dark": q["img_brightness"] < lo_b
-        and (q["img_border_uniform"] < MIN_BORDER_UNIFORM or q["img_contrast"] < MIN_BRIGHT_CONTRAST),
-        "too_bright": q["img_brightness"] > hi_b
+        "too_dark": q["img_highlight"] < MAX_DARK_HIGHLIGHT,
+        "too_bright": q["img_brightness"] > MAX_BRIGHTNESS
         and (q["img_border_uniform"] < MIN_BORDER_UNIFORM or q["img_contrast"] < MIN_BRIGHT_CONTRAST),
     }
     return [{"code": c, "message": ISSUES[c][1], "field": ISSUES[c][0]} for c, on in flags.items() if on]

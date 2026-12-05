@@ -128,7 +128,8 @@ def _price_recs(price: Dict[str, Any]) -> List[Dict[str, Any]]:
     if ev["pct"] > 50:
         return [make("price", "price", "price", "Giá cao hơn phần lớn sản phẩm tương đồng",
                      f"Giá đắt hơn {ev['pct']:.0f}% sản phẩm tương đồng, {band}",
-                     "Xem lại giá. Nếu giá cao vì làm tay, chất liệu hay kích thước, ghi rõ trong mô tả để khách hiểu",
+                     "Nếu giá cao vì làm tay, chất liệu hay kích thước, ghi rõ trong mô tả để khách hiểu. "
+                     "Việc này giúp khách tin hơn, không làm đổi điểm",
                      "price", 0.0, "rule", ev)]
     if ev["pct"] < 100 - HIGH_PCT:
         return [make("info", "price_low", "price", "Giá thấp bất thường", f"Giá thấp hơn {band}",
@@ -158,7 +159,8 @@ def build(result: Dict[str, Any], image: Dict[str, Any], queries: List[Dict[str,
           zero_result: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
     tags, desc = factor(result, "tags"), factor(result, "description")
     category = result["search"]["category"]
-    recs = [*_blocker_recs(result), *_check_recs(result.get("checks") or []), *tag_recs(tags, queries),
+    opps = result.get("tag_opportunities") or []
+    recs = [*_blocker_recs(result), *_check_recs(result.get("checks") or []), *tag_recs(tags, queries, opps),
             *search_recs(tags, queries, zero_result, category),
             *image_recs(image), *description_recs(desc, result["blockers"], category),
             *review_recs(factor(result, "review")), *_price_recs(factor(result, "price"))]

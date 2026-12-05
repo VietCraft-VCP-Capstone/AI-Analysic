@@ -1,5 +1,6 @@
 """Kế hoạch hành động: gom sự thật đã tính ở F32–F36 rồi lập việc theo luật.
 Không dùng mô hình ngôn ngữ: cùng số liệu luôn ra cùng kế hoạch, mỗi việc chỉ ra được luật và con số làm căn cứ."""
+from collections import Counter
 from typing import Any, Dict, List, Optional
 from urllib.parse import quote
 
@@ -21,6 +22,16 @@ def _tien(v: Optional[float]) -> str:
 def _thoi_gian(phut: int) -> str:
     """150 -> "2,5 giờ": số đo từ chat thường tính bằng giờ."""
     return f"{phut} phút" if phut < 60 else f"{phut / 60:.1f}".replace(".0", "").replace(".", ",") + " giờ"
+
+
+def _khoa_cl(d: Dict) -> List[str]:
+    """Như khoaCl ở FE: tên chuẩn, cách gõ chưa có trong từ điển thêm tiền tố "?"; chưa ghi thì rỗng."""
+    return d["materials"] + ["?" + m for m in d.get("materials_unknown") or []]
+
+
+def _gia_theo(d: Dict, cl: Optional[str]) -> int:
+    """Biến thể chất liệu đang so có giá riêng thì lấy giá đó, như biểu đồ giá ở FE."""
+    return (d.get("price_by_material") or {}).get(cl) or d["price_vnd"]
 
 
 def gom_su_that(f32: Dict, f33: Dict, f34: Dict, f35_theo_sp: List[Dict], f36: Dict) -> List[Dict[str, Any]]:
@@ -68,17 +79,21 @@ def gom_su_that(f32: Dict, f33: Dict, f34: Dict, f35_theo_sp: List[Dict], f36: D
         toi = [d for d in diem if d["is_mine"] and d["product_type_name"] == loai]
         if any(d["listing_id"] in gia_sp for d in toi):
             continue
-        cl = {c for d in toi for c in d["materials"]}
-        # Biến thể có giá riêng theo chất liệu thì lấy giá của chất liệu đang so, như biểu đồ giá ở FE.
-        doi = [{**d, "price_vnd": min(d.get("price_by_material", {}).get(m, d["price_vnd"]) for m in cl & set(d["materials"]))}
-               if cl else d
-               for d in diem if not d["is_mine"] and d["product_type_name"] == loai and (not cl or cl & set(d["materials"]))]
+        doi = [d for d in diem if not d["is_mine"] and d["product_type_name"] == loai]
+        # Cùng chất liệu mặc định với biểu đồ Phân bố giá (FE): nhiều mẫu của mình nhất mà đối thủ cũng có, để hai nơi một vùng giá.
+        co_doi = {k for d in doi for k in _khoa_cl(d)}
+        dem = Counter(k for d in toi for k in _khoa_cl(d))
+        cl = max((k for k in dem if k in co_doi), key=dem.get, default=None)
+        if dem and cl is None:
+            continue                # đã ghi chất liệu mà không đối thủ nào bán cùng chất liệu: không có giá để so
+        doi = [{**d, "price_vnd": _gia_theo(d, cl)} for d in doi if cl is None or cl in _khoa_cl(d)]
         vung = vung_ban_chay(doi)
-        lo, hi = min(d["price_vnd"] for d in toi), max(d["price_vnd"] for d in toi)
+        gia_toi = [_gia_theo(d, cl) for d in toi]
+        lo, hi = min(gia_toi), max(gia_toi)
         # Không thêm biên: Olist 2017, biên 0% đã tách được hàng bán kém (RESULT_OLIST_PRICE_BAND_MARGIN).
         if vung and lo > vung["p75"]:
             su.append({"kind": "vung_gia", "type": loai, "n_mine": len(toi), "my_min": lo, "my_max": hi,
-                       "low": vung["p25"], "high": vung["p75"], "n": vung["n"], "materials": sorted(cl),
+                       "low": vung["p25"], "high": vung["p75"], "n": vung["n"], "materials": [cl.lstrip("?")] if cl else [],
                        "rival_max": max(d["price_vnd"] for d in doi)})
     ten_tag = (f34 or {}).get("tag_names") or {}
     for p in ((f34 or {}).get("per_product") or [])[:3]:
