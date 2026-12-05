@@ -87,15 +87,15 @@ def apply_demand(p25: int, p50: int, p75: int, signal: Optional[Dict[str, Any]],
     pct = int(round(abs(m - 1) * 100))
     if m >= UP:
         price = round_fn((p50 + p75) / 2)
-        note = (f" Nhu cầu tìm kiếm \"{signal['keyword']}\" trên Google Trends 4 tuần gần đây tăng {pct}% so với "
+        note = (f" Lượt tìm \"{signal['keyword']}\" trên Google 4 tuần gần đây tăng {pct}% so với "
                 f"8 tuần trước nên giá đề xuất nhích về phía trên khoảng giá.")
         direction = "up"
     elif m <= DOWN:
         price = round_fn((p25 + p50) / 2)
-        note = (f" Nhu cầu tìm kiếm \"{signal['keyword']}\" trên Google Trends 4 tuần gần đây giảm {pct}% so với "
+        note = (f" Lượt tìm \"{signal['keyword']}\" trên Google 4 tuần gần đây giảm {pct}% so với "
                 f"8 tuần trước nên giá đề xuất nhích về phía dưới khoảng giá để dễ bán.")
         direction = "down"
     else:
         return {"price": p50, "direction": "flat",
-                "note": f" Nhu cầu tìm kiếm \"{signal['keyword']}\" trên Google Trends đang ổn định."}
+                "note": f" Lượt tìm \"{signal['keyword']}\" trên Google đang ổn định."}
     return {"price": min(max(price, p25), p75), "direction": direction, "note": note}

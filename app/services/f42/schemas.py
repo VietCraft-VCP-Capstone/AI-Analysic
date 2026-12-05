@@ -25,6 +25,8 @@ class SuggestionRequest(BaseModel):
     productType: Optional[str] = None
     # Chỉ tính lại giá (seller đổi giá vốn): bỏ lượt gọi LLM viết tên/mô tả
     pricing_only: bool = False
+    # Tiêu đề các tin minh chứng người bán bỏ chọn: không dùng để tính giá
+    excluded_comparables: List[str] = Field(default_factory=list, max_length=100)
 
     def get_category_id(self) -> Optional[str]:
         return (self.category_id or self.categoryId or "").strip() or None

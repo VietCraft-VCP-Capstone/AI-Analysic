@@ -18,10 +18,12 @@ from pymongo import MongoClient
 from app.config import settings
 from app.services.f42 import config
 from app.services.f42.ai_engine import MarketAIAdvisor
-from app.services.f42.comparable_pricing import ComparableEstimate, ComparableIndex, _contains, _head_tokens, _prep, _type_head
+from app.services.f42.comparable_pricing import ComparableEstimate, ComparableIndex, _contains, _head_tokens, _prep, _type_head, item_key
 from app.services.f42.content_validator import validate_content
 from app.services.f42.context_resolver import ContextResolver
 from app.services.f42.external_market import ExternalMarketProvider
+from app.services.f42.link_check import dead_urls
+from app.services.f42.llm_filter import off_type_titles
 from app.services.f42.pricing_engine import (
     build_cost_analysis,
     compute_pricing,
@@ -53,7 +55,7 @@ from app.services.f42.market_aggregator import MarketDataAggregator
 from app.services.f42.market_crawler import fetch_on_demand, record_seller_query
 from app.services.f42.etsy_crawler import fetch_etsy_on_demand
 from app.services.f42.trend_signal import apply_demand, demand_signal
-from app.services.f42.input_parser import ParsedInput, parse_seller_input
+from app.services.f42.input_parser import ParsedInput, parse_seller_input, without_colors
 from app.services.f42.tag_mining import fetch_tags_from_db
 from app.services.f42.tag_curator import curate_tags, normalize_tag
 
@@ -205,6 +207,7 @@ def _resolve_pricing(
     target_margin: Optional[float],
     material: Optional[str],
     has_model: bool = False,
+    excluded: Optional[Set[str]] = None,
 ) -> PricingResult:
     """Một đường định giá duy nhất cho mọi nhánh (có hay không có Gemini)."""
     # 1. Sản phẩm tương đồng
@@ -236,6 +239,8 @@ def _resolve_pricing(
 
     # 3. Cả danh mục trên sàn → 4. Cost-Plus → 5. Không gợi ý (compute_pricing tự rẽ nhánh)
     cat_rows = fetch_prices_from_db(category_id, db_live, material) if category_id and db_live is not None else []
+    if excluded:
+        cat_rows = [r for r in cat_rows if item_key(r["title"]) not in excluded]
     res = compute_pricing([r["price"] for r in cat_rows], blank_cost=blank_cost, target_margin=target_margin)
     if res.method == "category_market" and res.market:
         res.comparables = sample_listings(cat_rows, res.market["p25"], res.market["p75"])
@@ -273,17 +278,17 @@ def _apply_demand_signal(res: PricingResult, db_data: Any, title: str, blank_cos
     price = out["price"]
     if blank_cost > 0:  # dịch xuống cũng không được thấp hơn giá cho biên lãi mong muốn
         m = config.DEFAULT_TARGET_MARGIN if margin is None else margin
-        price = max(price, round_price(blank_cost * (1 + m)))
+        price = max(price, min(round_price(blank_cost * (1 + m)), res.p75))  # p75 < giá mục tiêu: đã dừng ở P75
     res.suggested_price = price
     res.explanation = (res.explanation or "") + out["note"]
     res.demand_signal = {**signal, "direction": out["direction"]}
 
 
 _ENGINE_LABELS = {
-    "comparables": "Đối chiếu từ sản phẩm tương đồng",
+    "comparables": "So với sản phẩm tương tự",
     "internal_similar": "Thống kê sản phẩm tương tự trên sàn VietCraft",
     "category_market": "Thống kê giá cả danh mục trên sàn",
-    "cost_plus": "Ước tính theo giá vốn (Cost-Plus)",
+    "cost_plus": "Ước tính theo giá vốn",
     "none": "Chưa đủ dữ liệu để gợi ý giá",
 }
 
@@ -355,6 +360,7 @@ class F42Orchestrator:
             query=title_input or category_name_in or "", category_name=category_name_in or "", db_data=db_data
         )
 
+        excluded = {item_key(t) for t in req.excluded_comparables if t.strip()}
         comp_est: Optional[ComparableEstimate] = None
         model_sig: List[str] = []
         try:
@@ -362,11 +368,12 @@ class F42Orchestrator:
             if index is not None and combined_query:
                 index.refresh_live(db_live)
                 index.refresh_market(db_data)
-                comp_est = index.estimate(combined_query)
+                dead = dead_urls if config.LINK_CHECK_ENABLED else None
+                comp_est = index.estimate(combined_query, dead=dead)
                 # Chưa có dữ liệu hoặc căn cứ yếu: cào Tiki ngay rồi tính lại. Tiêu đề nêu đúng mẫu
                 # (iPhone 18 Pro Max) thì tìm theo tên mẫu — "điện thoại iphone..." Tiki trả cả Realme, Redmi.
                 model_sig = index.model_signature(title_input)
-                search_term = " ".join(model_sig) or title_input
+                search_term = " ".join(model_sig) or without_colors(title_input)
                 if not comp_est.usable or comp_est.confidence == "low":
                     crawled = fetch_on_demand(db_data, search_term)
                     # Tiêu đề dài ("váy đầm kiểu dáng đơn giản, màu be") Tiki/Etsy tìm ra ít: cào thêm theo tên loại
@@ -377,10 +384,25 @@ class F42Orchestrator:
                     if crawled:
                         index.invalidate_market()
                         index.refresh_market(db_data)
-                        comp_est = index.estimate(combined_query)
+                        comp_est = index.estimate(combined_query, dead=dead)
+                # Bỏ tin người bán bỏ chọn và tin AI thấy khác loại rồi tính lại trên phần còn lại
+                judge = ((lambda titles: off_type_titles(parsed.pricing_query, titles))
+                         if config.LLM_FILTER_ENABLED else None)
+                if excluded or judge:
+                    comp_est = index.estimate(combined_query, excluded=excluded, judge=judge, dead=dead)
+                # Chữ màu làm loãng độ giống nên không ra giá: tính lại không kèm màu (có giá rồi thì giữ nguyên)
+                plain = without_colors(combined_query)
+                if not comp_est.usable and plain != combined_query:
+                    retry = index.estimate(plain, excluded=excluded, judge=judge, dead=dead)
+                    comp_est = retry if retry.usable else comp_est
         except Exception as exc:
             # In cả lý do ra console: chỉ ghi tên sự kiện thì không ai biết vì sao giá ra "chưa đủ dữ liệu"
             logger.warning("f42.comparables_failed: %s: %s", type(exc).__name__, exc, extra={"error": str(exc)})
+        removed = excluded | (comp_est.removed if comp_est else set())
+        if removed:
+            internal_market = MarketDataAggregator.fetch_internal_platform_data(
+                title=title_input, category_name=category_name_in or "", db_live=db_live, excluded=removed
+            )
         detected_product = comp_est.detected_product if comp_est else None
         detected_brand = comp_est.detected_brand if comp_est else None
 
@@ -439,13 +461,15 @@ class F42Orchestrator:
         try:
             pricing_res = _resolve_pricing(
                 comp_est, internal_market, effective_category_id, db_live,
-                list_cost, target_margin, effective_material or None, has_model=bool(model_sig),
+                list_cost, target_margin, effective_material or None, has_model=bool(model_sig), excluded=removed,
             )
         except Exception as exc:
             logger.warning("f42.pricing_failed", extra={"error": str(exc)})
             pricing_res = compute_pricing([], blank_cost=list_cost, target_margin=target_margin)
         pricing_res.detected_product = pricing_res.detected_product or detected_product
         pricing_res.detected_brand = pricing_res.detected_brand or detected_brand
+        if comp_est and comp_est.ai_removed:
+            pricing_res.explanation = (pricing_res.explanation or "") + f" Đã bỏ {comp_est.ai_removed} tin không cùng loại."
         _apply_demand_signal(pricing_res, db_data, title_input, list_cost, target_margin)
         _apply_quantity_and_condition(pricing_res, parsed)
         pricing_res.cost_analysis = build_cost_analysis(pricing_res, blank_cost, commission, target_margin, parsed.quantity)
@@ -513,7 +537,7 @@ class F42Orchestrator:
             content_res = MarketAIAdvisor.build_content_result(ai_data, title_input=title_input, source="llm_gemini")
             if ai_errors:
                 content_res.warnings.append(
-                    f"Đã loại {len(ai_errors)} chi tiết AI tự thêm mà bạn chưa khai báo (chất liệu, cam kết...)."
+                    f"Đã loại {len(ai_errors)} chi tiết được tự thêm mà bạn chưa khai báo (chất liệu, cam kết...)."
                 )
         else:
             sem_res = MarketAIAdvisor.semantic_fallback_analysis(
@@ -544,6 +568,9 @@ class F42Orchestrator:
         extra_comps: List[ComparableItem] = []
         if comp_est and comp_est.comparables:
             for c in comp_est.comparables:
+                # Etsy không được dùng để tính giá thì cũng không bày làm minh chứng (giá quốc tế, lệch xa)
+                if c.source == "etsy" and pricing_res.method != "comparables":
+                    continue
                 if c.title[:140] not in seen_titles:
                     seen_titles.add(c.title[:140])
                     extra_comps.append(ComparableItem(
@@ -561,6 +588,13 @@ class F42Orchestrator:
         pricing_res.comparables = (merged_comps + extra_comps)[:6]
 
         sample_n = pricing_res.sample_size_after_outlier_filter  # SỐ MẪU THẬT làm căn cứ giá
+        market_range = pricing_res.market or {}
+        displayed_range = {
+            "low": market_range.get("p25", pricing_res.suggested_range.low),
+            "median": market_range.get("p50", pricing_res.p50 or rec_price),
+            "high": market_range.get("p75", pricing_res.suggested_range.high),
+            "premium": market_range.get("p90", pricing_res.p90 or pricing_res.suggested_range.high),
+        }
         is_ai_live = bool(ai_data)
         ai_engine_status = {
             "is_ai_live": is_ai_live,
@@ -579,12 +613,7 @@ class F42Orchestrator:
         pricing_insight_compat = {
             "recommended_price": rec_price,
             "recommended_markup": rec_markup,
-            "price_range": {
-                "low": pricing_res.suggested_range.low,
-                "median": pricing_res.p50 or rec_price,  # trung vị THẬT; giá đề xuất có thể lệch do Trends
-                "high": pricing_res.suggested_range.high,
-                "premium": pricing_res.p90 or pricing_res.suggested_range.high,
-            },
+            "price_range": displayed_range,
             "market_sample_count": sample_n,
             "summary": pricing_res.explanation,
             "method": pricing_res.method,
@@ -600,10 +629,10 @@ class F42Orchestrator:
             "cost_analysis": pricing_res.cost_analysis,
             "evidence_stats": {
                 "sample_size": sample_n,
-                "p25": pricing_res.suggested_range.low,
-                "p50": pricing_res.p50 or rec_price,
-                "p75": pricing_res.suggested_range.high,
-                "p90": pricing_res.p90 or pricing_res.suggested_range.high,
+                "p25": displayed_range["low"],
+                "p50": displayed_range["median"],
+                "p75": displayed_range["high"],
+                "p90": displayed_range["premium"],
                 "blank_cost": int(blank_cost) if blank_cost > 0 else 0,
                 "profit": rec_markup,
                 "profit_margin_pct": round(rec_markup / rec_price * 100, 1) if rec_price > 0 and rec_markup > 0 else 0,
