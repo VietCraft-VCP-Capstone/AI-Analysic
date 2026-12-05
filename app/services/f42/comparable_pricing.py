@@ -34,6 +34,7 @@ REL_SIM = 0.55             # chỉ giữ tin có sim >= REL_SIM * sim của tin 
 MIN_COMPARABLES = 3        # dưới mức này coi như không đủ dữ liệu
 PRICE_MIN, PRICE_MAX = 1_000, 200_000_000
 LIVE_REFRESH_S = 300
+FALLBACK_TTL_S = 3600
 MARKET_FRESH_DAYS = 14     # chỉ dùng giá cào trong 14 ngày gần nhất
 
 # Từ đứng đầu tiêu đề nhưng không phải tên sản phẩm
@@ -290,9 +291,10 @@ class ComparableIndex:
     """Chỉ mục TF-IDF (từ + cụm 2 từ) trên tiêu đề sản phẩm, singleton lười nạp."""
 
     _instance: Optional["ComparableIndex"] = None
+    _fallback: Tuple[float, Optional["ComparableIndex"]] = (0.0, None)
     _lock = threading.Lock()
 
-    def __init__(self, df: pd.DataFrame):
+    def __init__(self, df: pd.DataFrame, fit_preps: Optional[List[str]] = None):
         df = df.copy()
         df["price"] = pd.to_numeric(df["price"], errors="coerce")
         df = df[(df["price"] >= PRICE_MIN) & (df["price"] <= PRICE_MAX)]
@@ -314,10 +316,16 @@ class ComparableIndex:
         self.vectorizer = TfidfVectorizer(
             ngram_range=(1, 2), min_df=2, max_df=0.4, sublinear_tf=True, dtype=np.float32
         )
-        self.matrix: csr_matrix = self.vectorizer.fit_transform(self.preps)
-        self.doc_freq = np.asarray((self.matrix > 0).sum(axis=0)).ravel()
+        fit_matrix = self.vectorizer.fit_transform(fit_preps or self.preps)
+        if not fit_preps:
+            self.matrix: csr_matrix = fit_matrix
+        elif self.preps:
+            self.matrix = self.vectorizer.transform(self.preps)
+        else:
+            self.matrix = csr_matrix((0, fit_matrix.shape[1]), dtype=np.float32)
+        self.doc_freq = np.asarray((fit_matrix > 0).sum(axis=0)).ravel()
         self.vocab = self.vectorizer.vocabulary_
-        self.n_docs = self.matrix.shape[0]
+        self.n_docs = fit_matrix.shape[0]
 
         # Phần dữ liệu sống của sàn
         # (rows, matrix) gán MỘT lần: endpoint chạy trong threadpool, gán 2 biến riêng lẻ từng để
@@ -332,7 +340,7 @@ class ComparableIndex:
 
     # ------------------------------------------------------------------ build
     @classmethod
-    def get(cls) -> Optional["ComparableIndex"]:
+    def get(cls, db_data: Any = None) -> Optional["ComparableIndex"]:
         if cls._instance is not None:
             return cls._instance
         with cls._lock:
@@ -340,7 +348,31 @@ class ComparableIndex:
                 df = cls._load_external_corpus()
                 if df is not None and len(df) > 50:
                     cls._instance = ComparableIndex(df)
+                    cls._fallback = (0.0, None)
+            if cls._instance is None and db_data is not None:
+                return cls._get_fallback(db_data)
         return cls._instance
+
+    @classmethod
+    def _get_fallback(cls, db_data: Any) -> Optional["ComparableIndex"]:
+        import logging
+        ts, inst = cls._fallback
+        if inst is not None and time.time() - ts < FALLBACK_TTL_S:
+            return inst
+        log = logging.getLogger(__name__)
+        try:
+            preps = [r["prep"] for r in load_market_rows(db_data)]
+            if len(preps) <= 50:
+                log.warning("f42.tiki_corpus_missing: chi co %d gia trong MongoDB, khong du de so", len(preps))
+                return None
+            empty = pd.DataFrame(columns=["listing_id", "group", "title", "price", "sold"])
+            inst = ComparableIndex(empty, fit_preps=preps)
+        except Exception as exc:  # noqa: BLE001
+            log.warning("f42.tiki_corpus_missing: %s: %s", type(exc).__name__, exc)
+            return None
+        log.warning("f42.tiki_corpus_missing: thieu tiki23/tiki26.parquet, dung %d gia trong MongoDB", len(preps))
+        cls._fallback = (time.time(), inst)
+        return inst
 
     @staticmethod
     def _load_external_corpus() -> Optional[pd.DataFrame]:
@@ -641,7 +673,7 @@ class ComparableIndex:
         if exclude_idx is not None:
             sims[exclude_idx] = 0.0
         k = min(top_k * 3, len(sims))
-        idx = np.argpartition(-sims, k - 1)[:k]
+        idx = np.argpartition(-sims, k - 1)[:k] if k else np.array([], dtype=int)
         sorted_idx = idx[np.argsort(-sims[idx])]
         for i in sorted_idx:
             if sims[i] <= 0:

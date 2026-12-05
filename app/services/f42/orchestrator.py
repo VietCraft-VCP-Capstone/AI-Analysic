@@ -358,7 +358,7 @@ class F42Orchestrator:
         comp_est: Optional[ComparableEstimate] = None
         model_sig: List[str] = []
         try:
-            index = ComparableIndex.get()
+            index = ComparableIndex.get(db_data)
             if index is not None and combined_query:
                 index.refresh_live(db_live)
                 index.refresh_market(db_data)
