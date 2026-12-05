@@ -660,21 +660,24 @@ class ComparableIndex:
         if material and material.lower().startswith(_PRICE_DEFINING_MATERIALS):
             # Chất liệu quyết định giá: nhẫn vàng 18k từng lấy giá nhẫn hợp kim 24.000đ. Thiếu thì báo thiếu.
             combos = [c for c in combos if any(n.startswith("chất liệu") for n, _ in c)]
+        domestic = lambda h: [c for c in h if c.source != "etsy"]  # noqa: E731
         last: List[Comparable] = []
         for combo in combos or [[]]:
             for typ in (type_strict, type_loose):
                 hits = collect(lambda c, cb=combo, t=typ: t(c) and all(f(c) for _, f in cb))
                 # Seller không ghi hãng: mức lọc phải có đủ MIN_COMPARABLES thương hiệu khác nhau — 2 hãng nến
                 # cao cấp không đủ đại diện cho "nến sáp đậu nành"
-                enough = len(hits) >= MIN_COMPARABLES and (
-                    not cap or len({self._brand_of(c, q_toks, self._shared_tokens(hits)) for c in hits}) >= MIN_COMPARABLES)
+                # Chỉ đếm tin trong nước: Etsy không được tính giá nên không làm cho một mức lọc "đủ dữ liệu"
+                local = domestic(hits)
+                enough = len(local) >= MIN_COMPARABLES and (
+                    not cap or len({self._brand_of(c, q_toks, self._shared_tokens(local)) for c in local}) >= MIN_COMPARABLES)
                 if enough:
                     missing = [name for name, _ in attrs if all(name != n for n, _ in combo)]
                     note = (f"Chưa đủ dữ liệu đúng {', '.join(missing)} — đang tham khảo sản phẩm cùng loại khác "
                             f"{'thương hiệu' if any(m.startswith('thương hiệu') for m in missing) else 'chất liệu'}, "
                             "giá có thể chênh nhiều.") if missing else None
                     return hits, note, False
-                if len(hits) > len(last):
+                if (len(local), len(hits)) > (len(domestic(last)), len(last)):
                     last = hits
         return last, None, False
 
