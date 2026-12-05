@@ -17,9 +17,10 @@ import logging
 import re
 import urllib.parse
 import urllib.request
-from typing import Any, Dict, List, Tuple
+from typing import Any, Dict, List, Optional, Set, Tuple
 
 from app.services.f42 import config
+from app.services.f42.comparable_pricing import item_key
 from app.services.f42.pricing_engine import fetch_live_listings, round_price, _percentile
 from app.services.f42.vi_text import clean_tokens, normalize_nfc
 
@@ -53,6 +54,7 @@ class MarketDataAggregator:
         category_name: str,
         db_live: Any,
         cfg=config,
+        excluded: Optional[Set[str]] = None,
     ) -> Dict[str, Any]:
         """Sản phẩm tương tự đang bán trên sàn VietCraft, mỗi sản phẩm một giá."""
         result: Dict[str, Any] = {
@@ -86,6 +88,8 @@ class MarketDataAggregator:
             logger.warning("f42.internal_platform_failed", extra={"error": str(exc)})
             return result
 
+        if excluded:
+            rows = [r for r in rows if item_key(r["title"]) not in excluded]
         prices = sorted(r["price"] for r in rows)
         tags_counter: Dict[str, int] = {}
         for r in rows:

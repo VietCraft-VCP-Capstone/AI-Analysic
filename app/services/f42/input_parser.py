@@ -43,6 +43,9 @@ _USED = ["da qua su dung", "hang cu", "like new", "2nd", "second hand", "secondh
 _USED_EXACT = ["cũ", "xài rồi", "đã dùng"]
 _COLORS = ["đen", "trắng", "xám", "ghi", "be", "kem", "nâu", "đỏ", "đỏ đô", "hồng", "cam", "vàng", "xanh lá", "xanh dương",
            "xanh navy", "xanh rêu", "xanh", "tím", "bạc", "vàng gold", "titan", "trong suốt"]
+_COLOR_ALT = "|".join(sorted(map(re.escape, _COLORS), key=len, reverse=True))
+_COLOR_PHRASE = re.compile(rf"(?<!\w)màu\s+(?:{_COLOR_ALT})(?:\s*(?:,|và|&|/|-|phối)\s*(?:màu\s+)?(?:{_COLOR_ALT}))*(?!\w)",
+                           re.IGNORECASE)
 _JOINED = {"promax": "Pro Max", "prm": "Pro Max", "proplus": "Pro Plus"}
 
 
@@ -78,6 +81,12 @@ def _remove_phrase(text: str, phrase_noacc: str, exact: bool = False):
         if seq[i:i + len(p)] == p:
             return " ".join(toks[:i] + toks[i + len(p):]), " ".join(toks[i:i + len(p)])
     return None
+
+
+def without_colors(text: str) -> str:
+    """Bỏ cụm "màu trắng và nâu". Chỉ bỏ khi có chữ "màu" đứng trước: "cam", "kem", "be" đứng một mình dễ là nghĩa khác."""
+    out = re.sub(r"\s+", " ", _COLOR_PHRASE.sub(" ", text)).strip(" -–,.;:")
+    return out if len(out.split()) >= 2 else text
 
 
 def parse_seller_input(title: str, material: str = "") -> ParsedInput:
@@ -138,10 +147,15 @@ def parse_seller_input(title: str, material: str = "") -> ParsedInput:
     elif (d := _DIM_RE.search(text)):
         attrs["Kích thước"] = f"{d.group(1)}{d.group(2)}"
     low = text.lower()
+    # Màu dài trước, khớp rồi thì che đi để "xanh lá" không đếm thêm "xanh"; liệt kê theo thứ tự seller gõ
+    colors = []
     for c in sorted(_COLORS, key=len, reverse=True):
-        if re.search(rf"(?<!\w)(?:màu\s+)?{re.escape(c)}(?!\w)", low):
-            attrs["Màu"] = c
-            break
+        pat = rf"(?<!\w){re.escape(c)}(?!\w)"
+        if (hit := re.search(pat, low)):
+            colors.append((hit.start(), c))
+            low = re.sub(pat, lambda x: " " * len(x.group()), low)
+    if colors:
+        attrs["Màu"] = ", ".join(c for _, c in sorted(colors))
     mat = (material or "").strip() or detect_material(text)
     if mat:
         attrs["Chất liệu"] = mat
