@@ -1,10 +1,10 @@
 {
   "seed": 0,
-  "clusters": 3942,
+  "clusters": 5323,
   "rows": {
-    "train": 3473,
-    "val": 745,
-    "test": 744
+    "train": 6081,
+    "val": 1313,
+    "test": 1306
   },
   "test_count": {
     "ao_khoac_vest": 107,
@@ -17,11 +17,21 @@
     "giay_cao_got": 48,
     "giay_tay_luoi": 41,
     "giay_the_thao": 19,
+    "ly_tach": 83,
+    "phu_kien_dien_thoai": 67,
     "phu_kien_thoi_trang": 15,
     "quan": 105,
     "sandal_dep": 42,
     "set_do": 25,
-    "sweater_hoodie": 10
+    "sweater_hoodie": 10,
+    "trang_suc": 90,
+    "trang_tri": 99,
+    "tranh_anh": 86,
+    "tui": 137
+  },
+  "sources": {
+    "tikifashion": 4962,
+    "amazon_handmade": 3738
   },
   "trained_types": [
     "ao_khoac_vest",
@@ -34,220 +44,769 @@
     "giay_cao_got",
     "giay_tay_luoi",
     "giay_the_thao",
+    "ly_tach",
+    "phu_kien_dien_thoai",
     "phu_kien_thoi_trang",
     "quan",
     "sandal_dep",
     "set_do",
-    "sweater_hoodie"
+    "sweater_hoodie",
+    "trang_suc",
+    "trang_tri",
+    "tranh_anh",
+    "tui"
   ],
   "untrained_types": [
     "ao_dai",
     "dien_thoai",
     "hop_qua",
     "laptop",
-    "ly_tach",
-    "phu_kien_dien_thoai",
     "that_lung",
-    "trang_suc",
-    "trang_tri",
-    "tranh_anh",
-    "tui",
     "vai_soi"
   ],
   "C": {
     "img": 10,
     "txt": 10
   },
-  "w": 1.25,
+  "w": 1.5,
   "zs_mix": 0.5,
   "temp": 100,
-  "tau": 0.4480446024728906,
+  "tau": 0.3192966077706035,
   "val_grid": {
     "C_img": {
-      "0.1": 0.64,
-      "1": 0.7047,
-      "10": 0.795
+      "0.1": 0.6938,
+      "1": 0.752,
+      "10": 0.8077
     },
     "C_txt": {
-      "0.1": 0.7095,
-      "1": 0.754,
-      "10": 0.8038
+      "0.1": 0.7851,
+      "1": 0.8244,
+      "10": 0.8594
     },
     "w": {
-      "0.0": 0.795,
-      "0.25": 0.8356,
-      "0.5": 0.8662,
-      "0.75": 0.8871,
-      "1.0": 0.8982,
-      "1.25": 0.9046,
-      "1.5": 0.9032,
-      "1.75": 0.9045,
-      "2.0": 0.8549
+      "0.0": 0.8077,
+      "0.25": 0.8769,
+      "0.5": 0.8849,
+      "0.75": 0.905,
+      "1.0": 0.9175,
+      "1.25": 0.9204,
+      "1.5": 0.9229,
+      "1.75": 0.9204,
+      "2.0": 0.8892
     }
   },
   "test": {
     "img": {
-      "macro_f1": 0.7209,
+      "macro_f1": 0.7619,
       "macro_f1_ci95": [
-        0.6566,
-        0.7701
+        0.7106,
+        0.7987
       ],
-      "top1": 0.7782,
+      "top1": 0.8208,
       "top1_ci95": [
-        0.749,
-        0.81
+        0.7908,
+        0.8481
       ],
-      "top3": 0.9341
+      "top3": 0.9479
     },
     "txt": {
-      "macro_f1": 0.8057,
+      "macro_f1": 0.8499,
       "macro_f1_ci95": [
-        0.761,
-        0.8486
+        0.8172,
+        0.8798
       ],
-      "top1": 0.8831,
+      "top1": 0.9181,
       "top1_ci95": [
-        0.8573,
-        0.9085
+        0.9016,
+        0.9342
       ],
-      "top3": 0.9691
+      "top3": 0.9816
     },
     "probe": {
-      "macro_f1": 0.8739,
+      "macro_f1": 0.9028,
       "macro_f1_ci95": [
-        0.8085,
-        0.9044
+        0.8543,
+        0.9276
       ],
-      "top1": 0.914,
+      "top1": 0.938,
       "top1_ci95": [
-        0.8932,
-        0.9331
+        0.9227,
+        0.952
       ],
-      "top3": 0.9852
+      "top3": 0.9908
     },
     "fused": {
-      "macro_f1": 0.8709,
+      "macro_f1": 0.8994,
       "macro_f1_ci95": [
-        0.8067,
-        0.9015
+        0.851,
+        0.9248
       ],
-      "top1": 0.9113,
+      "top1": 0.9372,
       "top1_ci95": [
-        0.8895,
-        0.9315
+        0.9213,
+        0.952
       ],
-      "top3": 0.9745
+      "top3": 0.9832
     },
     "zeroshot_img": {
-      "macro_f1": 0.5516,
+      "macro_f1": 0.5695,
       "macro_f1_ci95": [
-        0.4934,
-        0.6004
+        0.5251,
+        0.6027
       ],
-      "top1": 0.6048,
+      "top1": 0.6103,
       "top1_ci95": [
-        0.5654,
-        0.6441
+        0.5682,
+        0.6495
       ],
-      "top3": 0.8414
+      "top3": 0.8139
     },
     "zeroshot_txt": {
-      "macro_f1": 0.6108,
+      "macro_f1": 0.68,
       "macro_f1_ci95": [
-        0.5395,
-        0.6508
+        0.6321,
+        0.7103
       ],
-      "top1": 0.7043,
+      "top1": 0.7726,
       "top1_ci95": [
-        0.6648,
-        0.7437
+        0.7391,
+        0.806
       ],
-      "top3": 0.8374
+      "top3": 0.8974
     },
     "zeroshot": {
-      "macro_f1": 0.6197,
+      "macro_f1": 0.6863,
       "macro_f1_ci95": [
-        0.5786,
-        0.6623
+        0.6547,
+        0.7179
       ],
-      "top1": 0.754,
+      "top1": 0.7963,
       "top1_ci95": [
-        0.7192,
-        0.7856
+        0.7649,
+        0.8245
       ],
-      "top3": 0.9073
+      "top3": 0.9342
     },
     "tfidf": {
-      "macro_f1": 0.7886,
+      "macro_f1": 0.8321,
       "macro_f1_ci95": [
-        0.7409,
-        0.8328
+        0.7932,
+        0.8661
       ],
-      "top1": 0.875,
+      "top1": 0.8997,
       "top1_ci95": [
-        0.8476,
-        0.8995
+        0.8794,
+        0.9186
       ],
-      "top3": 0.9651
+      "top3": 0.9747
     }
   },
   "compare": {
     "img": {
-      "delta_top1": 0.1331,
+      "delta_top1": 0.1164,
       "delta_ci95": [
-        0.1049,
-        0.1614
+        0.0932,
+        0.1411
       ],
-      "mcnemar_p": 3.073178824824113e-23,
-      "holm_p": 1.229271529929645e-22
+      "mcnemar_p": 7.472092213994617e-38,
+      "holm_p": 2.9888368855978466e-37
     },
     "txt": {
-      "delta_top1": 0.0282,
+      "delta_top1": 0.0191,
       "delta_ci95": [
-        0.0056,
-        0.0493
+        0.0065,
+        0.0321
       ],
-      "mcnemar_p": 0.013933875024287785,
-      "holm_p": 0.02786775004857557
+      "mcnemar_p": 0.004626293921895512,
+      "holm_p": 0.009252587843791025
     },
     "probe": {
-      "delta_top1": -0.0027,
+      "delta_top1": -0.0008,
       "delta_ci95": [
-        -0.0112,
-        0.0051
+        -0.0058,
+        0.0041
       ],
-      "mcnemar_p": 0.75390625,
-      "holm_p": 0.75390625
+      "mcnemar_p": 1.0,
+      "holm_p": 1.0
     },
     "zeroshot": {
-      "delta_top1": 0.1573,
+      "delta_top1": 0.1409,
       "delta_ci95": [
-        0.1274,
-        0.189
+        0.1138,
+        0.1693
       ],
-      "mcnemar_p": 1.5435801604555014e-27,
-      "holm_p": 7.717900802277507e-27
+      "mcnemar_p": 2.2080740116307025e-43,
+      "holm_p": 1.1040370058153512e-42
     },
     "tfidf": {
-      "delta_top1": 0.0363,
+      "delta_top1": 0.0375,
       "delta_ci95": [
-        0.0146,
-        0.0595
+        0.0222,
+        0.0544
       ],
-      "mcnemar_p": 0.0018204049356112858,
-      "holm_p": 0.005461214806833857
+      "mcnemar_p": 6.404732398670512e-07,
+      "holm_p": 1.9214197196011537e-06
     }
+  },
+  "per_class_f1": {
+    "ao_khoac_vest": 0.9245,
+    "ao_so_mi_kieu": 0.9388,
+    "ao_thun": 0.9014,
+    "boot": 0.8,
+    "dam_vay": 0.9535,
+    "do_lot_boi": 0.9794,
+    "do_ngu_do_bo": 0.8462,
+    "giay_cao_got": 0.8824,
+    "giay_tay_luoi": 0.9268,
+    "giay_the_thao": 0.9231,
+    "ly_tach": 0.9576,
+    "phu_kien_dien_thoai": 0.9853,
+    "phu_kien_thoi_trang": 0.8571,
+    "quan": 0.9519,
+    "sandal_dep": 0.8462,
+    "set_do": 0.7547,
+    "sweater_hoodie": 0.6087,
+    "trang_suc": 0.9944,
+    "trang_tri": 0.9286,
+    "tranh_anh": 0.9425,
+    "tui": 0.9854
   },
   "reject": {
     "val": {
-      "rate": 0.055,
-      "acc_answered": 0.9503,
-      "macro_f1_answered": 0.8755
+      "rate": 0.0061,
+      "acc_answered": 0.9502,
+      "macro_f1_answered": 0.8883
     },
     "test": {
-      "rate": 0.0605,
-      "acc_answered": 0.9399,
-      "macro_f1_answered": 0.9048
+      "rate": 0.0084,
+      "acc_answered": 0.9413,
+      "macro_f1_answered": 0.9056
     }
+  },
+  "gates": {
+    "G1": {
+      "ci": {
+        "img": [
+          0.0932,
+          0.1411
+        ],
+        "txt": [
+          0.0065,
+          0.0321
+        ],
+        "tfidf": [
+          0.0222,
+          0.0544
+        ],
+        "zeroshot": [
+          0.1138,
+          0.1693
+        ]
+      },
+      "pass": true
+    },
+    "G2": {
+      "old_top1": 0.9113,
+      "new_top1": 0.9153,
+      "pass": true
+    },
+    "G3": {
+      "ly_tach": {
+        "f1": 0.9576,
+        "pass": true
+      },
+      "phu_kien_dien_thoai": {
+        "f1": 0.9853,
+        "pass": true
+      },
+      "trang_suc": {
+        "f1": 0.9944,
+        "pass": true
+      },
+      "trang_tri": {
+        "f1": 0.9286,
+        "pass": true
+      },
+      "tranh_anh": {
+        "f1": 0.9425,
+        "pass": true
+      },
+      "tui": {
+        "f1": 0.9854,
+        "pass": true
+      }
+    },
+    "G4": {
+      "ly_tach": {
+        "items": [
+          {
+            "severity": "pass",
+            "title": "Bộ Cốc Gốm Men Mộc Không Quai 5 Món – 1 Cốc Lớn Và 4 Chén Trà Phong Cá",
+            "top3": [
+              [
+                "ly_tach",
+                0.8539
+              ],
+              [
+                "phu_kien_thoi_trang",
+                0.1092
+              ],
+              [
+                "do_lot_boi",
+                0.0066
+              ]
+            ]
+          }
+        ],
+        "pass": true
+      },
+      "phu_kien_dien_thoai": {
+        "items": [
+          {
+            "severity": "pass",
+            "title": "Điện thoại Apple iPhone 15 128GB",
+            "top3": [
+              [
+                "phu_kien_dien_thoai",
+                0.6847
+              ],
+              [
+                "dien_thoai",
+                0.2967
+              ],
+              [
+                "laptop",
+                0.003
+              ]
+            ]
+          },
+          {
+            "severity": "pass",
+            "title": "Điện thoại OPPO Reno15 F 5G 12GB/256GB - pin 7000mAh, sạc siêu nhanh 8",
+            "top3": [
+              [
+                "phu_kien_dien_thoai",
+                0.667
+              ],
+              [
+                "dien_thoai",
+                0.2682
+              ],
+              [
+                "phu_kien_thoi_trang",
+                0.0088
+              ]
+            ]
+          }
+        ],
+        "pass": true
+      },
+      "trang_suc": {
+        "items": [
+          {
+            "severity": "pass",
+            "title": "Vòng Cổ Nam Nữ Titan Không Gỉ Dây Chuyền Unisex Thời Trang Trẻ Trung C",
+            "top3": [
+              [
+                "trang_suc",
+                0.7794
+              ],
+              [
+                "phu_kien_thoi_trang",
+                0.0651
+              ],
+              [
+                "ao_thun",
+                0.0253
+              ]
+            ]
+          },
+          {
+            "severity": "pass",
+            "title": "Đồng hồ thời trang nam nữ Mstianq MS021 mặt số, dây cao su cực bền",
+            "top3": [
+              [
+                "phu_kien_thoi_trang",
+                0.5279
+              ],
+              [
+                "ao_so_mi_kieu",
+                0.0613
+              ],
+              [
+                "trang_suc",
+                0.0576
+              ]
+            ]
+          }
+        ],
+        "pass": true
+      },
+      "trang_tri": {
+        "items": [
+          {
+            "severity": "pass",
+            "title": "Mô hình lắp ráp Gundam HG1 dùng trang trí không gian",
+            "top3": [
+              [
+                "trang_tri",
+                0.4468
+              ],
+              [
+                "phu_kien_dien_thoai",
+                0.0804
+              ],
+              [
+                "phu_kien_thoi_trang",
+                0.0622
+              ]
+            ]
+          },
+          {
+            "severity": "pass",
+            "title": "Đôi Dây Treo Trang Trí Tết 2027 Dán Cửa Hình Dê May Mắn, Phúc Lộc Tài,",
+            "top3": [
+              [
+                "phu_kien_thoi_trang",
+                0.3656
+              ],
+              [
+                "ao_dai",
+                0.181
+              ],
+              [
+                "trang_tri",
+                0.1676
+              ]
+            ]
+          },
+          {
+            "severity": "pass",
+            "title": "Mô hình MNP-XH05A Triệu Vân & Dạ Chiếu Ngọc Sư Tử phù hợp trang trí",
+            "top3": [
+              [
+                "trang_tri",
+                0.4228
+              ],
+              [
+                "set_do",
+                0.0754
+              ],
+              [
+                "ao_dai",
+                0.0421
+              ]
+            ]
+          },
+          {
+            "severity": "info",
+            "title": "Bộ bài Chuyện Nhà Mình 33 lá, Boardgame Tết chơi cùng bạn bè, gia đình",
+            "top3": [
+              [
+                "phu_kien_thoi_trang",
+                0.2018
+              ],
+              [
+                "do_ngu_do_bo",
+                0.1934
+              ],
+              [
+                "set_do",
+                0.084
+              ]
+            ]
+          },
+          {
+            "severity": "pass",
+            "title": "Mô hình lắp ráp robot chiến binh đỏ nhiều tay Motor Nuclear trang trí",
+            "top3": [
+              [
+                "trang_tri",
+                0.3698
+              ],
+              [
+                "phu_kien_thoi_trang",
+                0.1
+              ],
+              [
+                "do_lot_boi",
+                0.0807
+              ]
+            ]
+          },
+          {
+            "severity": "pass",
+            "title": "Mô hình lắp ráp robot chiến binh Quan Vũ cưỡi ngựa trang trí",
+            "top3": [
+              [
+                "trang_tri",
+                0.2121
+              ],
+              [
+                "phu_kien_thoi_trang",
+                0.1712
+              ],
+              [
+                "phu_kien_dien_thoai",
+                0.093
+              ]
+            ]
+          },
+          {
+            "severity": "pass",
+            "title": "Mô hình robot chiến binh Ngưu Ma Vương dùng trang trí không gian",
+            "top3": [
+              [
+                "trang_tri",
+                0.4853
+              ],
+              [
+                "phu_kien_dien_thoai",
+                0.0763
+              ],
+              [
+                "do_lot_boi",
+                0.0531
+              ]
+            ]
+          }
+        ],
+        "pass": true
+      },
+      "tranh_anh": {
+        "items": [
+          {
+            "severity": "pass",
+            "title": "Tranh Tối Giản Nét Vẽ Phố Hội Mái Ngói Rêu Phong Khung Gỗ Decor Phong ",
+            "top3": [
+              [
+                "tranh_anh",
+                0.8943
+              ],
+              [
+                "trang_tri",
+                0.0586
+              ],
+              [
+                "phu_kien_thoi_trang",
+                0.0054
+              ]
+            ]
+          },
+          {
+            "severity": "pass",
+            "title": "Tranh Sông Hoài Thả Hoa Đăng Đêm Rằm Tranh Phong Cảnh Việt Nam Làm Quà",
+            "top3": [
+              [
+                "tranh_anh",
+                0.5607
+              ],
+              [
+                "trang_tri",
+                0.1647
+              ],
+              [
+                "hop_qua",
+                0.0929
+              ]
+            ]
+          },
+          {
+            "severity": "pass",
+            "title": "Tranh Thuyền Thúng Rừng Dừa Bảy Mẫu Cẩm Thanh In Canvas Sắc Nét Chống ",
+            "top3": [
+              [
+                "tranh_anh",
+                0.8998
+              ],
+              [
+                "ao_dai",
+                0.0195
+              ],
+              [
+                "giay_tay_luoi",
+                0.0093
+              ]
+            ]
+          },
+          {
+            "severity": "pass",
+            "title": "Bộ 3 Tranh Canvas Phố Cổ Hội An Tường Vàng Hoa Giấy Treo Phòng Ngủ",
+            "top3": [
+              [
+                "tranh_anh",
+                0.9453
+              ],
+              [
+                "trang_tri",
+                0.0146
+              ],
+              [
+                "ao_dai",
+                0.0054
+              ]
+            ]
+          },
+          {
+            "severity": "pass",
+            "title": "Tranh In Chùa Cầu Hội An Màu Nước Khổ Dọc Trang Trí Hành Lang Quán Cà ",
+            "top3": [
+              [
+                "tranh_anh",
+                0.404
+              ],
+              [
+                "set_do",
+                0.3504
+              ],
+              [
+                "trang_tri",
+                0.097
+              ]
+            ]
+          },
+          {
+            "severity": "pass",
+            "title": "Tranh Canvas Đèn Lồng Phố Hội Về Đêm Treo Tường Phòng Khách Phong Cách",
+            "top3": [
+              [
+                "tranh_anh",
+                0.9226
+              ],
+              [
+                "trang_tri",
+                0.0381
+              ],
+              [
+                "vai_soi",
+                0.0037
+              ]
+            ]
+          }
+        ],
+        "pass": true
+      },
+      "tui": {
+        "items": [
+          {
+            "severity": "pass",
+            "title": "Túi Tote Canvas In Nón Lá Và Áo Dài Nét Vẽ Tối Giản Quà Tặng Bạn Bè Nư",
+            "top3": [
+              [
+                "tui",
+                0.4486
+              ],
+              [
+                "ao_thun",
+                0.1956
+              ],
+              [
+                "sweater_hoodie",
+                0.0672
+              ]
+            ]
+          },
+          {
+            "severity": "pass",
+            "title": "Túi Tote Canvas In Cá Chép Hóa Rồng Tranh Đông Hồ Tối Giản Có Túi Nhỏ ",
+            "top3": [
+              [
+                "tui",
+                0.7436
+              ],
+              [
+                "vai_soi",
+                0.0404
+              ],
+              [
+                "ao_thun",
+                0.0404
+              ]
+            ]
+          },
+          {
+            "severity": "pass",
+            "title": "Túi Tote Canvas Dày In Trống Đồng Đông Sơn Phong Cách Tối Giản Ngăn Tr",
+            "top3": [
+              [
+                "tui",
+                0.6874
+              ],
+              [
+                "vai_soi",
+                0.0557
+              ],
+              [
+                "ao_thun",
+                0.0412
+              ]
+            ]
+          },
+          {
+            "severity": "pass",
+            "title": "Túi Vải Canvas In Chuồn Chuồn Tre Quai Dài Đeo Vai Size Lớn Đựng Vừa L",
+            "top3": [
+              [
+                "tui",
+                0.7321
+              ],
+              [
+                "vai_soi",
+                0.0433
+              ],
+              [
+                "laptop",
+                0.0321
+              ]
+            ]
+          },
+          {
+            "severity": "pass",
+            "title": "Túi Đeo Chéo Canvas Mini In Họa Tiết Gốm Chu Đậu Xanh Lam Nắp Gập Nam ",
+            "top3": [
+              [
+                "tui",
+                0.6516
+              ],
+              [
+                "ao_dai",
+                0.0353
+              ],
+              [
+                "ao_thun",
+                0.0331
+              ]
+            ]
+          },
+          {
+            "severity": "pass",
+            "title": "Túi Tote Vải Canvas In Họa Tiết Hoa Sen Tối Giản Có Khóa Kéo Đi Làm Đi",
+            "top3": [
+              [
+                "tui",
+                0.6428
+              ],
+              [
+                "ao_thun",
+                0.0715
+              ],
+              [
+                "vai_soi",
+                0.0377
+              ]
+            ]
+          }
+        ],
+        "pass": true
+      }
+    },
+    "enabled": [
+      "ly_tach",
+      "phu_kien_dien_thoai",
+      "trang_suc",
+      "trang_tri",
+      "tranh_anh",
+      "tui"
+    ]
   }
 }

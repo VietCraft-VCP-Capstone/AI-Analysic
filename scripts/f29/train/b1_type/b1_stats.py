@@ -26,6 +26,12 @@ def scores(P, y, groups) -> dict:
             "top3": round(float((top == y[:, None]).any(1).mean()), 4)}
 
 
+def per_class(P, y) -> dict:
+    labels = np.unique(y)
+    f1 = f1_score(y, NAMES[P.argmax(1)], labels=labels, average=None, zero_division=0)
+    return {str(t): round(float(v), 4) for t, v in zip(labels, f1)}
+
+
 def compare(hit: dict, groups) -> dict:
     fused, out = hit["fused"], {}
     for k in (c for c in CMP if c in hit):

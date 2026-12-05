@@ -11,6 +11,7 @@ from tokenizers import Tokenizer
 from app.core.f29.paths import WORKSPACE
 
 MODEL_ID = "onnx-community/siglip2-base-patch16-224-ONNX"
+INTRA_THREADS = 2
 _LOCAL_DIR = WORKSPACE / "ai-data-train-prod" / "models" / "siglip2-base-patch16-224"
 MODEL_DIR = Path(
     os.environ.get("LI_MODEL_DIR") or (_LOCAL_DIR if _LOCAL_DIR.exists() else "~/.cache/vietcraft-li/siglip2-base-patch16-224")
@@ -36,11 +37,18 @@ def _cached(key: str, build):
     return _cache[key]
 
 
+def _options() -> ort.SessionOptions:
+    opts = ort.SessionOptions()
+    opts.intra_op_num_threads = INTRA_THREADS
+    return opts
+
+
 def _session(name: str) -> ort.InferenceSession:
     return _cached(
         name,
         lambda: ort.InferenceSession(
             str(MODEL_DIR / f"onnx/{name}_model_int8.onnx"),
+            sess_options=_options(),
             providers=["CPUExecutionProvider"],
         ),
     )

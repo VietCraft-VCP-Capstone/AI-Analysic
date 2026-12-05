@@ -2,13 +2,13 @@ import threading
 import time
 from typing import Any, Dict, FrozenSet, List, Tuple
 
-from app.api.v1._live import LOC_DON_THAT, LOC_SP_THAT
+from app.api.v1._live import LOC_DON_THAT
 from app.core.f29 import constants
-from app.core.f29.score import factors
+from app.core.f29.score import factors, search_cache
 from app.core.f29.constants import MODEL_VERSION
 from app.core.f29.constants import desc_words, review_score
 from app.core.f29.score.price import category_of, product_group
-from app.core.f29.score.scoring import count_approved_tags, to_float
+from app.core.f29.score.scoring import allowed_tags, to_float
 
 
 GOOD_STARS = 4
@@ -108,7 +108,6 @@ def counts_by_product(live_db, product_oids) -> dict:
 
 
 MIN_PEERS = 10
-FIELDS = {"images": 1, "description": 1, "tags": 1, "tag_ids": 1, "categories": 1, "category_ids": 1}
 
 
 def comparison_set(product: Dict[str, Any], peers: List[Dict[str, Any]]) -> Tuple[str, List[Dict[str, Any]]]:
@@ -137,15 +136,24 @@ def stored_useful(ids: List[Any]) -> Dict[Any, int]:
     return out
 
 
-def peer_values(live_db, product: Dict[str, Any], pending: FrozenSet, p0: float, m: float) -> Dict[str, Any]:
-    everyone = list(live_db["products"].find({**LOC_SP_THAT, "_id": {"$ne": product.get("_id")}}, FIELDS))
+def _catalog_stats(live_db) -> Dict[str, Any]:
+    def build():
+        ids = [p["_id"] for p in factors.catalog(live_db)]
+        return {"counts": counts_by_product(live_db, ids), "useful": stored_useful(ids)}
+    return search_cache.per_db(live_db, "f29_catalog_stats", build)
+
+
+def peer_values(live_db, product: Dict[str, Any], banned: FrozenSet, p0: float, m: float) -> Dict[str, Any]:
+    everyone = [p for p in factors.catalog(live_db) if p["_id"] != product.get("_id")]
     level, peers = comparison_set(product, everyone)
-    ids = [p["_id"] for p in peers]
-    counts, useful = counts_by_product(live_db, ids), stored_useful(ids)
+    ids = {p["_id"] for p in peers}
+    stats = _catalog_stats(live_db)
+    counts = {pid: v for pid, v in stats["counts"].items() if pid in ids}
+    useful = stats["useful"]
     return {
         "level": level, "n": len(peers),
         "image": [useful.get(p["_id"], factors.image_count(p)) for p in peers],
         "description": [desc_words(p.get("description")) for p in peers],
-        "tags": [count_approved_tags(p, pending) for p in peers],
+        "tags": [len(allowed_tags(p, banned)) for p in peers],
         "review": [review_score(g, n, p0, m) for g, n in counts.values() if n],
     }

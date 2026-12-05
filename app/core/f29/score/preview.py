@@ -62,8 +62,8 @@ def preview_health(
         rows["description"] = _learn(_description(product, rows["description"], round(levers["description_length"]),
                                                   median_words, in_category), old["description"])
     if "n_tags" in levers:
-        rows["tags"] = _learn(f3.tags_row(round(levers["n_tags"]), rows["tags"]["evidence"]["pending"],
-                                          current["search"]["queries"], "rule"), old["tags"])
+        rows["tags"] = _learn(f3.tags_row(round(levers["n_tags"]), current["search"]["queries"], "rule",
+                                          current.get("tag_opportunities")), old["tags"])
     if "price" in levers:
         rows["price"] = _learn(f3.price_row(price.position(calc.live_db, product, levers["price"]),
                                             price_reasons(product, calc._copied_description(product))), old["price"])

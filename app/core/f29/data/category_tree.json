@@ -53,5 +53,6 @@
     "giay_bup_be": "giay_tay_luoi", "giay_de_xuong": "giay_tay_luoi", "dep_nam": "sandal_dep",
     "dep_guoc_nu": "sandal_dep", "giay_sandal_nu": "sandal_dep", "giay_sandal_nam": "sandal_dep",
     "giay_boot_nu": "boot", "giay_boot_nam": "boot", "phu_kien_thoi_trang": "phu_kien_thoi_trang"
-  }
+  },
+  "learned_extra": ["ly_tach", "phu_kien_dien_thoai", "trang_suc", "trang_tri", "tranh_anh", "tui"]
 }

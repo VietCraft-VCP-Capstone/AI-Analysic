@@ -59,9 +59,10 @@
     ["tote_bag", ["tote", "túi vải", "tui vai", "túi canvas", "tui canvas", "shopper"]]
   ],
   "Váy Đầm": [
-    ["skirt", ["chân váy", "chan vay", "skirt"]],
+    ["skirt", ["chân váy", "chan vay", "skirt"], ["đầm", "váy liền", "đầm liền"]],
     ["casual_dress", ["hoa nhí", "hoa nhi", "babydoll", "baby doll", "sơ mi", "so mi", "đi biển", "di bien", "công sở", "cong so", "yếm", "suông", "jean", "denim", "kaki", "caro"]],
-    ["party_dress", ["tiệc", "du tiec", "di tiec", "dạ hội", "da hoi", "party", "cúp ngực", "cup nguc", "quây", "body", "bodycon", "hai dây", "2 dây", "corset", "đuôi cá", "duoi ca", "trễ vai", "lệch vai", "hở vai", "hở lưng", "cổ đổ", "kim sa", "sequin", "xẻ tà", "xẻ đùi", "sexy", "gợi cảm", "satin", "evening", "prom"]]
+    ["party_dress", ["tiệc", "du tiec", "di tiec", "dạ hội", "da hoi", "party", "cúp ngực", "cup nguc", "quây", "body", "bodycon", "hai dây", "2 dây", "corset", "đuôi cá", "duoi ca", "trễ vai", "lệch vai", "hở vai", "hở lưng", "cổ đổ", "kim sa", "sequin", "xẻ tà", "xẻ đùi", "sexy", "gợi cảm", "satin", "evening", "prom"]],
+    ["casual_dress", ["đầm", "váy liền", "đầm liền"]]
   ],
   "Vải len": [
     ["knit_sweater", []]

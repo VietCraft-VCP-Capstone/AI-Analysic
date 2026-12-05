@@ -7,7 +7,8 @@ from bson import ObjectId
 from app.api.v1._live import LOC_SP_THAT
 from app.core.f29 import constants
 from app.core.f29.constants import LABELS, MIN_CATEGORY_SAMPLE, desc_words, review_score
-from app.core.f29.score.price import HIGH_PCT, category_of, price_sub
+from app.core.f29.score import search_cache
+from app.core.f29.score.price import category_of, price_sub
 from app.core.f29.score.scoring import DESC_INFO, normalize_image
 from app.core.f29.score.text_rules import has_material, material_conflict, mentions
 
@@ -38,17 +39,29 @@ def image_count(product: Dict[str, Any]) -> int:
     return len({normalize_image(u) for u in image_urls(product)} - {""})
 
 
+CATALOG_FIELDS = dict.fromkeys(("images", "description", "tags", "tag_ids", "categories", "category_ids"), 1)
+
+
+def catalog(live_db) -> List[Dict[str, Any]]:
+    return search_cache.per_db(live_db, "f29_catalog",
+                               lambda: list(live_db["products"].find(LOC_SP_THAT, CATALOG_FIELDS)))
+
+
+def _first(p: Dict[str, Any], key: str) -> Any:
+    v = p.get(key)
+    return v[0] if isinstance(v, list) and v else None
+
+
 def _peers(live_db, product: Dict[str, Any]) -> Tuple[List[Dict[str, Any]], bool]:
     category = category_of(product)
-    coll, fields = live_db["products"], {"images": 1, "description": 1}
-    not_me = {"_id": {"$ne": product.get("_id")}}
+    everyone = [p for p in catalog(live_db) if p["_id"] != product.get("_id")]
     if category is not None:
-        peers = list(coll.find({**LOC_SP_THAT, **not_me, "categories.0": category}, fields))
+        peers = [p for p in everyone if _first(p, "categories") == category]
         cat_id = ObjectId(category) if ObjectId.is_valid(category) else category
-        peers = peers or list(coll.find({**LOC_SP_THAT, **not_me, "category_ids.0": cat_id}, fields))
+        peers = peers or [p for p in everyone if _first(p, "category_ids") == cat_id]
         if len(peers) >= MIN_CATEGORY_SAMPLE:
             return peers, True
-    return list(coll.find({**LOC_SP_THAT, **not_me}, fields)), False
+    return everyone, False
 
 
 def peer_medians(live_db, product: Dict[str, Any]) -> Tuple[float, float, bool]:
@@ -75,21 +88,42 @@ def _row(key: str, state: str, sub: Optional[float], method: str, reason: str,
             "method": method, "reason": reason, "evidence": evidence or {}}
 
 
+def imperfect_count(images: List[Dict[str, Any]]) -> int:
+    count = 0
+    for img in images:
+        if img.get("duplicate") or not img.get("issues"):
+            continue
+        ai = img.get("ai") or {}
+        if ai.get("verdict") == "duplicate":
+            continue
+        if ai.get("verdict") == "mismatch" and ai.get("counted"):
+            continue
+        count += 1
+    return count
+
+
 def image_row(analysis: Dict[str, Any], median_images: float, in_category: bool = False) -> Dict[str, Any]:
     state, useful = analysis["state"], analysis["useful"]
     if state == "seller_missing":
         return _row("image", state, 0.0, "heuristic", "Chưa có ảnh")
     unanalyzed = analysis.get("unanalyzed", 0)
-    evidence = {"useful": useful, "unanalyzed": unanalyzed, "images": analysis.get("images", []),
+    images = analysis.get("images", [])
+    imperfect = imperfect_count(images)
+    evidence = {"useful": useful, "imperfect": imperfect, "unanalyzed": unanalyzed, "images": images,
                 "siglip": analysis.get("method") == "ml_unvalidated"}
     if state == "technical_failure":
         return _row("image", state, None, "heuristic", "Không tải được ảnh, tạm không tính mục này", evidence)
     target = max(median_images, 1)
-    reason = f"Có {useful} ảnh đạt, sản phẩm cùng loại thường có {target:g} ảnh"
+    if useful == 0 and imperfect > 0:
+        reason = f"0/{len(images)} ảnh đạt chuẩn ({imperfect} ảnh lỗi chất lượng, tính điểm một phần)"
+        sub = min(30.0, max(15.0, (0.35 * imperfect / target) * 100))
+    else:
+        reason = f"Có {useful} ảnh đạt"
+        sub = min(1, useful / target) * 100
     if unanalyzed:
         reason += f" ({unanalyzed} ảnh chưa phân tích được, tạm tính theo đường dẫn)"
     evidence.update(target=target, median=median_images, in_category=in_category)
-    return _row("image", "scored", min(1, useful / target) * 100, "heuristic", reason, evidence)
+    return _row("image", "scored", sub, "heuristic", reason, evidence)
 
 
 def description_row(product: Dict[str, Any], median_words: float, in_category: bool = False) -> Dict[str, Any]:
@@ -111,27 +145,61 @@ def description_row(product: Dict[str, Any], median_words: float, in_category: b
                 f"Có {passed}/{len(DESC_INFO)} thông tin: kích thước, chất liệu, không chép tên", evidence)
 
 
-def tags_row(approved: int, pending: int, queries: List[Dict[str, Any]], method: str) -> Dict[str, Any]:
+TOP_OPP_TAGS = 5
+
+
+def tags_row(
+    approved: int,
+    queries: List[Dict[str, Any]],
+    method: str,
+    opportunities: Optional[List[Dict[str, Any]]] = None,
+) -> Dict[str, Any]:
     has_tag = 100.0 if approved >= 1 else 0.0
+    top_opps = (opportunities or [])[:TOP_OPP_TAGS]
+
+    if top_opps:
+        weights = [max(1.0, float(o.get("keyword_score") or o.get("onsite_searches") or 1.0)) for o in top_opps]
+        total_w = sum(weights)
+        tagged_opps = sum(1 for o in top_opps if o.get("already_tagged"))
+        covered_opps = sum(1 for o in top_opps if o.get("already_tagged") or o.get("covered"))
+        achieved_w = sum(
+            w * (1.0 if o.get("already_tagged") else 0.5 if o.get("covered") else 0.0)
+            for o, w in zip(top_opps, weights)
+        )
+        share = achieved_w * 100.0 / total_w if total_w > 0 else None
+        sub = 0.0 if approved == 0 else (has_tag if share is None else 0.5 * has_tag + 0.5 * share)
+        if approved == 0:
+            reason = f"Chưa gắn tag · Có {len(top_opps)} từ khóa cơ hội gợi ý"
+        else:
+            reason = f"{approved} tag · Đã gắn {tagged_opps}/{len(top_opps)} từ khóa cơ hội"
+        return _row("tags", "scored", sub, method, reason, {
+            "approved": approved,
+            "coverage": None if share is None else round(share, 1),
+            "matched_opportunities": tagged_opps,
+            "covered_opportunities": covered_opps,
+            "total_opportunities": len(top_opps),
+        })
+
     total = sum(q["searches"] for q in queries)
     share = sum(q["searches"] for q in queries if q["covered"]) * 100 / total if total else None
     sub = has_tag if share is None else 0.5 * has_tag + 0.5 * share
-    reason = f"{approved} tag đã duyệt"
-    if share is not None:
-        reason += f", phủ {share:.0f}% lượt tìm trong danh mục"
+    reason = f"{approved} tag" if approved else "Chưa gắn tag"
     return _row("tags", "scored", sub, method, reason,
-                {"approved": approved, "pending": pending, "coverage": None if share is None else round(share, 1)})
+                {"approved": approved, "coverage": None if share is None else round(share, 1)})
 
 
 def review_row(n_good: int, n: int, p0: float, m: float) -> Dict[str, Any]:
     if n == 0:
+        ev = {"good": 0, "total": 0, "p0": p0, "m": m}
+        if p0 <= 0:
+            return _row("review", "not_applicable", None, "rule", "Sàn chưa có đánh giá nào nên chưa tính mục này", ev)
         return _row("review", "scored", review_score(0, 0, p0, m), "rule",
-                    "Chưa có đánh giá, tạm tính bằng tỉ lệ đánh giá tốt chung của sàn", {"good": 0, "total": 0, "p0": p0, "m": m})
+                    f"Chưa có đánh giá, tạm tính bằng tỉ lệ đánh giá tốt chung của sàn ({p0 * 100:.0f}%)", ev)
     return _row("review", "scored", review_score(n_good, n, p0, m), "rule",
                 f"{n_good}/{n} đánh giá tốt", {"good": n_good, "total": n, "p0": p0, "m": m})
 
 
-def price_reason(pct: float, n: int, factor: float = 1.0, reasons=()) -> str:
+def price_reason(pct: float, n: int, factor: float = 1.0) -> str:
     if pct < 0.5:
         text = f"Rẻ nhất trong {n} sản phẩm cùng loại"
     elif pct > 99.5:
@@ -142,8 +210,6 @@ def price_reason(pct: float, n: int, factor: float = 1.0, reasons=()) -> str:
         text = f"Đắt hơn {pct:.0f}% trong {n} sản phẩm cùng loại"
     if factor != 1.0:
         text += ", đã quy đổi theo chất liệu"
-    if pct > HIGH_PCT:
-        text += ", có nêu lý do giá" if reasons else ", chưa nêu lý do giá cao"
     return text
 
 
@@ -155,7 +221,7 @@ def price_row(pos: Dict[str, Any], reasons=()) -> Dict[str, Any]:
         return _row("price", state, None, "rule", "Chưa đủ sản phẩm cùng loại để so giá", {"peers": pos["n"]})
     evidence = {k: pos[k] for k in ("pct", "n", "factor", "confidence", "p10", "p90")} | {"reasons": list(reasons)}
     return _row("price", "scored", price_sub(pos["pct"], reasons, pos["confidence"]), "rule",
-                price_reason(pos["pct"], pos["n"], pos["factor"], reasons), evidence)
+                price_reason(pos["pct"], pos["n"], pos["factor"]), evidence)
 
 
 REASONS = {
