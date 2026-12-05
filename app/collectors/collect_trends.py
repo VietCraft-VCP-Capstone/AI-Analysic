@@ -390,8 +390,9 @@ def collect_related(out_dir=None, mdb=None):
     for i, kw in enumerate(others, 1):
         print(f"[{i}/{len(others)}] related: {kw['keyword']}")
         try:
+            # Dùng khung 12 tháng để các từ khóa tiếng Việt lượng tìm vừa/nhỏ vẫn có related_queries
             result = tr.related_queries(kw["keyword"],
-                                        timeframe=cfg.TIMEFRAME_DAILY,
+                                        timeframe="today 12-m",
                                         geo=cfg.GEO)
         except Exception as exc:                       # noqa: BLE001
             print(f"  ! {exc}")

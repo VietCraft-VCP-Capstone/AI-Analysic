@@ -17,6 +17,8 @@ ngành hàng thủ công mà dữ liệu Tiki cũ thiếu (nến, gốm, tranh t
 import argparse
 import json
 import logging
+import os
+import random
 import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -37,14 +39,37 @@ SEED_PATH = Path(__file__).resolve().parents[2] / "data" / "seed_keywords.do-not
 PRICE_MIN, PRICE_MAX = 1_000, 200_000_000
 PER_KEYWORD = 40            # số tin lấy mỗi từ khóa (1 trang)
 MAX_REQUESTS = 120          # trần số request mỗi lượt, tránh gây tải cho Tiki
-REQUEST_DELAY_S = 1.5       # nghỉ giữa 2 request
+REQUEST_DELAY_S = 2.0       # nghỉ giữa 2 request (+ jitter để tránh WAF)
+REQUEST_JITTER_S = 0.8
+MAX_CONSECUTIVE_BLOCKS = 5  # dừng sớm nếu bị WAF chặn liên tiếp N lần
 TIMEOUT_S = 10
 QUERY_LOG_DAYS = 14         # chỉ lấy tiêu đề seller nhập trong 14 ngày gần nhất
 QUERY_LOG_TOP = 60
 QUERY_HEAD_WORDS = 5        # cắt tiêu đề dài: tìm kiếm Tiki khớp tốt nhất với vài từ đầu
 HISTORY_KEEP = 60           # giữ 60 lần giá gần nhất (~1 tháng với 2 lần/ngày)
 SOLD_HISTORY_KEEP = 800     # số đã bán qua từng lượt cào (~1 năm): đo tốc độ bán thật theo mùa
-HEADERS = {"User-Agent": "Mozilla/5.0 (compatible; VietCraftPriceBot/1.0)", "Accept": "application/json"}
+HEADERS = {
+    "User-Agent": (
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+        "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
+    ),
+    "Accept": "application/json, text/plain, */*",
+    "Accept-Language": "vi-VN,vi;q=0.9,en-US;q=0.8",
+    "Referer": "https://tiki.vn/",
+}
+
+
+class TikiBlockedError(RuntimeError):
+    """Tiki WAF trả 403/429 hoặc trang HTML chặn bot."""
+
+
+def _make_session() -> requests.Session:
+    sess = requests.Session()
+    sess.headers.update(HEADERS)
+    proxy = (os.getenv("TIKI_PROXY") or "").strip()
+    if proxy:
+        sess.proxies.update({"http": proxy, "https": proxy})
+    return sess
 
 
 def _now() -> datetime:
@@ -96,14 +121,23 @@ def parse_tiki_item(raw: Dict[str, Any], keyword: str, fetched_at: datetime) -> 
 
 
 def fetch_tiki(keyword: str, session: Optional[requests.Session] = None, limit: int = PER_KEYWORD) -> List[Dict[str, Any]]:
-    """Một trang kết quả tìm kiếm Tiki cho `keyword`. Lỗi mạng/HTTP thì ném ra cho lượt cào ghi nhận."""
+    """Một trang kết quả tìm kiếm Tiki cho `keyword`. Ném `TikiBlockedError` khi WAF trả 403/429 hoặc HTML."""
     http = session or requests
-    res = http.get(TIKI_SEARCH_URL, params={"q": keyword, "limit": limit, "page": 1},
-                   headers=HEADERS, timeout=TIMEOUT_S)
-    res.raise_for_status()
-    data = res.json().get("data") or []
-    now = _now()
-    return [it for it in (parse_tiki_item(r, keyword, now) for r in data) if it]
+    for attempt in (1, 2):
+        res = http.get(TIKI_SEARCH_URL, params={"q": keyword, "limit": limit, "page": 1},
+                       headers=HEADERS, timeout=TIMEOUT_S)
+        ct = (res.headers.get("content-type") or "").lower()
+        is_json = "json" in ct or res.text.lstrip().startswith("{")
+        if res.status_code in (403, 429) or (res.status_code == 200 and not is_json):
+            if attempt == 1:
+                time.sleep(2.5 + random.uniform(0.5, 1.5))
+                continue
+            raise TikiBlockedError(f"HTTP {res.status_code} (ct={ct[:40]})")
+        res.raise_for_status()
+        data = res.json().get("data") or []
+        now = _now()
+        return [it for it in (parse_tiki_item(r, keyword, now) for r in data) if it]
+    return []
 
 
 def seed_keywords() -> List[str]:
@@ -197,8 +231,13 @@ def fetch_on_demand(db_data: Any, title: str, fetch=None) -> bool:
 
 def fetch_tiki_quick(keyword: str) -> List[Dict[str, Any]]:
     """Như fetch_tiki nhưng timeout ngắn: đang có seller chờ phản hồi."""
+    proxy = (os.getenv("TIKI_PROXY") or "").strip()
+    proxies = {"http": proxy, "https": proxy} if proxy else None
     res = requests.get(TIKI_SEARCH_URL, params={"q": keyword, "limit": PER_KEYWORD, "page": 1},
-                       headers=HEADERS, timeout=ON_DEMAND_TIMEOUT_S)
+                       headers=HEADERS, timeout=ON_DEMAND_TIMEOUT_S, proxies=proxies)
+    ct = (res.headers.get("content-type") or "").lower()
+    if res.status_code in (403, 429) or (res.status_code == 200 and "json" not in ct and not res.text.lstrip().startswith("{")):
+        raise TikiBlockedError(f"HTTP {res.status_code}")
     res.raise_for_status()
     now = _now()
     return [it for it in (parse_tiki_item(r, keyword, now) for r in (res.json().get("data") or [])) if it]
@@ -247,14 +286,23 @@ def run_crawl(
     started = _now()
     keywords = build_keywords(seed_keywords(), seller_queries(db_data))[:max_requests]
     ensure_indexes(db_data)
-    session = requests.Session()
+    session = _make_session()
     n_items = n_valid = n_saved = 0
     errors: List[str] = []
+    consecutive_blocks = 0
     for i, kw in enumerate(keywords):
-        if i:
-            sleep(delay_s)
+        if i and delay_s > 0:
+            sleep(delay_s + random.uniform(0.0, REQUEST_JITTER_S))
         try:
             items = fetch(kw, session)
+            consecutive_blocks = 0
+        except TikiBlockedError as exc:
+            consecutive_blocks += 1
+            errors.append(f"{kw}: TikiBlockedError")
+            if consecutive_blocks >= MAX_CONSECUTIVE_BLOCKS:
+                errors.append(f"stopped_early: Tiki WAF blocked {consecutive_blocks}x ({exc})")
+                break
+            continue
         except Exception as exc:  # noqa: BLE001 — một từ khóa lỗi không dừng cả lượt
             errors.append(f"{kw}: {type(exc).__name__}")
             continue
