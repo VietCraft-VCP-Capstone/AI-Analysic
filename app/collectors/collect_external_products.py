@@ -13,6 +13,7 @@ import argparse
 import datetime as dt
 import json
 import os
+import random
 import re
 import sys
 import time
@@ -173,7 +174,26 @@ HEADERS = {
     ),
     "Accept": "application/json, text/plain, */*",
     "Accept-Language": "vi-VN,vi;q=0.9,en-US;q=0.8",
+    "Referer": "https://tiki.vn/",
 }
+
+TIKI_DELAY_MIN_S = 1.8
+TIKI_DELAY_MAX_S = 2.8
+TIKI_MAX_CONSECUTIVE_BLOCKS = 5
+
+
+class TikiBlockedError(RuntimeError):
+    """Tiki WAF trả 403/429 hoặc trang HTML chặn bot."""
+
+
+def _make_tiki_session() -> requests.Session:
+    """Tạo Session dùng chung cho Tiki; tự gắn proxy nếu có biến môi trường TIKI_PROXY."""
+    sess = requests.Session()
+    sess.headers.update(HEADERS)
+    proxy = (os.getenv("TIKI_PROXY") or "").strip()
+    if proxy:
+        sess.proxies.update({"http": proxy, "https": proxy})
+    return sess
 
 
 # Từ khóa bắt buộc phải xuất hiện trong tên hoặc danh mục sản phẩm để chống quảng cáo rác (sponsored ads lệch ngành)
@@ -216,10 +236,13 @@ def fetch_tiki_active_products(
     sub_category: str,
     trend_kw: str,
     limit: int = 12,
+    session: Optional[requests.Session] = None,
+    max_retries: int = 2,
 ) -> List[Dict[str, Any]]:
     """
     Gọi Tiki Public API (https://tiki.vn/api/v2/products) để lấy sản phẩm THẬT
     đang mở bán (availability == 1), lọc bỏ quảng cáo lệch ngành.
+    Ném `TikiBlockedError` nếu bị WAF chặn (HTTP 403/429 hoặc trả HTML) sau khi retry.
     """
     url = "https://tiki.vn/api/v2/products"
     params = {
@@ -228,13 +251,38 @@ def fetch_tiki_active_products(
         "q": query,
         "sort": "top_seller",
     }
+    http = session or requests
     results: List[Dict[str, Any]] = []
-    try:
-        resp = requests.get(url, params=params, headers=HEADERS, timeout=15)
-        if resp.status_code != 200 or not resp.text.strip().startswith("{"):
-            print(f"  [Tiki] HTTP {resp.status_code} cho từ khóa '{query}'")
+    payload = None
+    for attempt in range(1, max_retries + 2):
+        try:
+            resp = http.get(url, params=params, headers=HEADERS, timeout=15)
+            ct = (resp.headers.get("content-type") or "").lower()
+            is_json = "json" in ct or resp.text.lstrip().startswith("{")
+            if resp.status_code in (403, 429) or (resp.status_code == 200 and not is_json):
+                if attempt <= max_retries:
+                    backoff = 2.5 * attempt + random.uniform(0.5, 1.5)
+                    time.sleep(backoff)
+                    continue
+                raise TikiBlockedError(f"HTTP {resp.status_code} (ct={ct[:40]}) cho '{query}'")
+            if resp.status_code != 200 or not is_json:
+                print(f"  [Tiki] HTTP {resp.status_code} cho từ khóa '{query}'")
+                return results
+            payload = resp.json()
+            break
+        except TikiBlockedError:
+            raise
+        except Exception as exc:
+            if attempt <= max_retries:
+                time.sleep(1.5 * attempt)
+                continue
+            print(f"  [Tiki] Lỗi khi lấy '{query}': {exc}")
             return results
-        payload = resp.json()
+
+    if not isinstance(payload, dict):
+        return results
+
+    try:
         items = payload.get("data") or []
         now = dt.datetime.now(dt.timezone.utc)
 
@@ -989,7 +1037,12 @@ def save_to_mongodb(
         return 0
 
     total_upserted = 0
-    platforms_in_batch = platforms_filter or sorted({str(r.get("platform")) for r in rows if r.get("platform")})
+    # Chỉ xóa phạm vi các sàn THỰC SỰ có dữ liệu mới trong `rows`, tránh xóa trắng sàn bị lỗi/chặn
+    platforms_with_data = sorted({str(r.get("platform")) for r in rows if r.get("platform")})
+    if platforms_filter:
+        platforms_in_batch = [p for p in platforms_filter if p in platforms_with_data]
+    else:
+        platforms_in_batch = platforms_with_data
     for db_name in {settings.MONGO_DB_SEED, settings.MONGO_DB_DATA}:
         if not db_name:
             continue
@@ -1052,13 +1105,25 @@ def run_collection(
     all_rows: List[Dict[str, Any]] = []
     touched_platforms: List[str] = []
 
+    tiki_aborted_reason = ""
     if src in ("all", "tiki"):
-        touched_platforms.append("Tiki")
+        tiki_session = _make_tiki_session()
+        tiki_count = 0
+        consecutive_blocks = 0
+        stop_tiki = False
+        first_req = True
         for cat_slug, occ_map in CATEGORY_OCCASION_QUERIES.items():
+            if stop_tiki:
+                break
             for occ_id, queries in occ_map.items():
+                if stop_tiki:
+                    break
                 if occasion and occ_id not in (occasion, "default"):
                     continue
                 for q_info in queries:
+                    if not first_req:
+                        time.sleep(random.uniform(TIKI_DELAY_MIN_S, TIKI_DELAY_MAX_S))
+                    first_req = False
                     q_str = q_info["q"]
                     try:
                         items = fetch_tiki_active_products(
@@ -1068,11 +1133,26 @@ def run_collection(
                             sub_category=q_info["sub_category"],
                             trend_kw=q_info["trend_kw"],
                             limit=limit_per_query,
+                            session=tiki_session,
                         )
+                        consecutive_blocks = 0
+                        tiki_count += len(items)
                         all_rows.extend(items)
+                    except TikiBlockedError as blk:
+                        consecutive_blocks += 1
+                        print(f"  [Tiki WAF {consecutive_blocks}/{TIKI_MAX_CONSECUTIVE_BLOCKS}] {blk}")
+                        if consecutive_blocks >= TIKI_MAX_CONSECUTIVE_BLOCKS:
+                            tiki_aborted_reason = f"dừng sớm sau {consecutive_blocks} lần bị WAF chặn liên tiếp"
+                            print(f"  [Tiki] {tiki_aborted_reason} — giữ nguyên dữ liệu Tiki cũ trong DB.")
+                            stop_tiki = True
+                            break
                     except Exception as e:
                         print(f"  [Lỗi Tiki] {q_str}: {e}")
-                    time.sleep(0.3)
+        if tiki_count > 0:
+            touched_platforms.append("Tiki")
+            print(f"  [Tiki] Đã thu thập {tiki_count} sản phẩm thật đang mở bán.")
+        else:
+            print("  [Tiki] Không thu được sản phẩm mới — giữ nguyên dữ liệu Tiki cũ (không xóa).")
 
     if src in ("all", "etsy"):
         etsy_key = settings.etsy_x_api_key
@@ -1122,35 +1202,44 @@ def run_collection(
             print("  [Etsy] Bỏ qua do chưa cấu hình ETSY_API_KEY trong .env")
 
     if src in ("all", "printify"):
-        touched_platforms.append("Printify")
         try:
             pod_rows = fetch_printify_active_pod_blanks()
-            all_rows.extend(pod_rows)
+            if pod_rows:
+                touched_platforms.append("Printify")
+                all_rows.extend(pod_rows)
         except Exception as e:
             print(f"  [Lỗi Printify]: {e}")
 
     if src in ("all", "vietcraft"):
-        touched_platforms.append("VietCraft")
         try:
             vc_rows = fetch_vietcraft_live_products(client, order_window_days=order_window_days)
-            all_rows.extend(vc_rows)
+            if vc_rows:
+                touched_platforms.append("VietCraft")
+                all_rows.extend(vc_rows)
         except Exception as e:
             print(f"  [Lỗi VietCraft Live]: {e}")
 
     total = save_to_mongodb(client, all_rows, occasion_filter=occasion, platforms_filter=touched_platforms)
     print(f"[{dt.datetime.now()}] Thu thập định kỳ hoàn tất: {len(all_rows)} sản phẩm ({', '.join(touched_platforms)}).")
-    _log_run(client, started_at, all_rows, touched_platforms, total)
+    _log_run(client, started_at, all_rows, touched_platforms, total, note=tiki_aborted_reason)
     return total
 
 
-def _log_run(client: MongoClient, started_at: dt.datetime, rows: List[Dict[str, Any]], platforms: List[str], saved: int) -> None:
+def _log_run(
+    client: MongoClient,
+    started_at: dt.datetime,
+    rows: List[Dict[str, Any]],
+    platforms: List[str],
+    saved: int,
+    note: str = "",
+) -> None:
     """Ghi một dòng vào `collector_run` (cùng bảng với cron Trends) để kiểm tra lịch thu có chạy thật không."""
     per_platform: Dict[str, int] = {}
     for r in rows:
         k = str(r.get("platform") or "?")
         per_platform[k] = per_platform.get(k, 0) + 1
     try:
-        client[settings.MONGO_DB_DATA]["collector_run"].insert_one({
+        doc = {
             "job": "external_products",
             "started_at": started_at,
             "finished_at": dt.datetime.now(dt.timezone.utc),
@@ -1158,7 +1247,10 @@ def _log_run(client: MongoClient, started_at: dt.datetime, rows: List[Dict[str, 
             "rows_written": saved,
             "per_platform": per_platform,
             "platforms": platforms,
-        })
+        }
+        if note:
+            doc["note"] = note
+        client[settings.MONGO_DB_DATA]["collector_run"].insert_one(doc)
     except Exception as e:  # noqa: BLE001
         print(f"  [collector_run] không ghi được nhật ký: {e}")
 
