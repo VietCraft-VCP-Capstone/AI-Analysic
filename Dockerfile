@@ -26,6 +26,10 @@ COPY app/services/segment_service.py app/services/
 COPY scripts/seg/ scripts/seg/
 RUN python -m scripts.seg.fetch_model
 
+# Mô hình đọc chữ CCCD (EasyOCR, tiếng Việt + Anh): tải sẵn lúc build, không để lần quét đầu tiên mới tải
+# (khi đó vượt 30 giây chờ của backend nên báo lỗi quét sau mỗi lần deploy)
+RUN python -c "import easyocr; easyocr.Reader(['vi', 'en'], gpu=False)"
+
 COPY . .
 
 EXPOSE 8000
