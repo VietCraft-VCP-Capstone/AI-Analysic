@@ -212,8 +212,18 @@ def build_idea_draft_blueprint(
                 "competition": k.get("competition", 0),
                 "wow": k.get("search_wow_pct"),
             }
-            for k in (opportunity_keywords or [])
-            if k.get("keyword_score") is not None
+            for k in (
+                [
+                    x for x in (opportunity_keywords or [])
+                    if x.get("keyword_score") is not None
+                    and any(o != "catalog_general" for o in (x.get("origins") or []))
+                ]
+                + [
+                    x for x in (opportunity_keywords or [])
+                    if x.get("keyword_score") is not None
+                    and not any(o != "catalog_general" for o in (x.get("origins") or []))
+                ]
+            )
         ][:5],
         "strict_scope": {
             "allowed_price_min": min(p_min, occ_p_min),
