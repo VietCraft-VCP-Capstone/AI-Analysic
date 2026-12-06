@@ -58,6 +58,11 @@ OCCASION_MARKERS: Dict[str, List[str]] = {
     "noel": ["noel", "giáng sinh", "christmas"],
 }
 
+# Sự kiện cá nhân không thuộc lịch lễ theo mùa — tránh lẫn vào bảng từ khóa & ý tưởng của các dịp lễ (vd "quà cưới" ở dịp Tết)
+NON_SEASONAL_EVENT_MARKERS: Set[str] = {
+    "quà cưới", "đám cưới", "tân gia", "sinh nhật", "khai trương", "thôi nôi", "đầy tháng",
+}
+
 
 def occasion_markers(camp_id: str) -> Set[str]:
     return set(OCCASION_MARKERS.get(camp_id, []))
@@ -65,7 +70,8 @@ def occasion_markers(camp_id: str) -> Set[str]:
 
 def foreign_markers(camp_id: str) -> Set[str]:
     ours = occasion_markers(camp_id)
-    return {m for k, ms in OCCASION_MARKERS.items() if k != camp_id for m in ms} - ours
+    other_holidays = {m for k, ms in OCCASION_MARKERS.items() if k != camp_id for m in ms}
+    return (other_holidays | NON_SEASONAL_EVENT_MARKERS) - ours
 
 
 def normalize_kw(text: str) -> str:
