@@ -20,7 +20,7 @@ COPY app/core/f29/shared/embedder.py app/core/f29/shared/
 COPY scripts/siglip/fetch_models.py scripts/siglip/
 RUN python -m scripts.siglip.fetch_models
 
-# Model tách nền phôi cho mockup POD (BiRefNet-lite, MIT)
+# Model tách nền phôi cho mockup POD (IS-Net, Apache-2.0; BiRefNet-lite cần ~7 GB RAM nên không dùng mặc định)
 ENV SEG_MODEL_DIR=/opt/vietcraft-seg
 COPY app/services/segment_service.py app/services/
 COPY scripts/seg/ scripts/seg/
