@@ -26,6 +26,9 @@ COPY app/services/segment_service.py app/services/
 COPY scripts/seg/ scripts/seg/
 RUN python -m scripts.seg.fetch_model
 
+# Model EasyOCR (quét CCCD) tải sẵn vào image: trước đây tải lúc chạy, mỗi lần tạo lại container phải tải lại
+RUN python -c "import easyocr; easyocr.Reader(['vi', 'en'], gpu=False, verbose=False)"
+
 COPY . .
 
 EXPOSE 8000

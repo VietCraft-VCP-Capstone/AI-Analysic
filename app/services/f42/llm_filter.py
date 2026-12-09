@@ -4,10 +4,12 @@ import logging
 from typing import Dict, Sequence, Set, Tuple
 
 from app.services import llm
+from app.services.f42 import shared_flags
 
 logger = logging.getLogger(__name__)
 
 TIMEOUT_S = 8
+REDIS_TTL_S = 14 * 86400  # phán quyết theo (sản phẩm, tiêu đề) không đổi: giữ 2 tuần, qua cả lần deploy
 # shortcut: cache trong RAM mỗi tiến trình, để tính lại giá không gọi LLM lần nữa và ra cùng kết quả
 _CACHE: Dict[Tuple[str, str], bool] = {}  # (sản phẩm, tiêu đề tin) -> khác loại
 
@@ -16,6 +18,10 @@ def off_type_titles(product: str, titles: Sequence[str]) -> Set[str]:
     """Các tiêu đề trong `titles` khác loại với `product`. Không có LLM hoặc LLM lỗi: tập rỗng (không lọc)."""
     if not product or not titles:
         return set()
+    missing = [t for t in dict.fromkeys(titles) if (product, t) not in _CACHE]
+    if missing:
+        got = shared_flags.load("judge", [f"{product}\x00{t}" for t in missing])
+        _CACHE.update({(product, t): got[f"{product}\x00{t}"] for t in missing if f"{product}\x00{t}" in got})
     known = {t for t in titles if _CACHE.get((product, t))}
     uniq = [t for t in dict.fromkeys(titles) if (product, t) not in _CACHE]
     if not uniq or not llm.available():
@@ -40,4 +46,5 @@ def off_type_titles(product: str, titles: Sequence[str]) -> Set[str]:
     if len(_CACHE) >= 5000:
         _CACHE.clear()
     _CACHE.update({(product, t): t in off for t in uniq})
+    shared_flags.save("judge", {f"{product}\x00{t}": t in off for t in uniq}, REDIS_TTL_S)
     return known | off

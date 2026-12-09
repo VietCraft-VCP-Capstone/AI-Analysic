@@ -16,6 +16,7 @@ import math
 import re
 import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 from typing import Any, Callable, Dict, List, Optional, Sequence, Set, Tuple
@@ -144,6 +145,8 @@ _VI_SYLLABLE = re.compile(r"(?:ngh|ng|nh|ch|gh|gi|kh|ph|qu|th|tr|[bcdghklmnpqrst
 _PRICE_DEFINING_MATERIALS = ("vàng", "bạc", "ngọc", "đá mã não", "đá thạch anh", "pha lê", "trầm hương",
                              "lụa", "tơ tằm", "da bò", "da cừu", "da cá sấu", "da thật", "cashmere",
                              "gỗ óc chó", "gỗ hương", "gỗ mun", "gỗ trắc", "gỗ lim", "gỗ nghiến", "gỗ walnut")
+# Kiểm tra link đã gỡ (HTTP) và AI phán khác loại (LLM) chạy song song: hai việc độc lập, mỗi việc 1–2s
+_SIDE_POOL = ThreadPoolExecutor(max_workers=4, thread_name_prefix="f42-judge")
 EXACT_MIN_SOLD = 20      # 1 tin ĐÚNG mẫu đã bán >= 20 cái là đủ căn cứ (Tiki gộp mọi người bán vào 1 tin)
 
 
@@ -295,6 +298,12 @@ def _num(v: Any) -> float:
 
 
 def load_market_rows(db_data: Any, days: int = MARKET_FRESH_DAYS) -> List[Dict[str, Any]]:
+    """Giá thị trường còn mới để so (xem load_market_rows_keyed)."""
+    return list(load_market_rows_keyed(db_data, days).values())
+
+
+def load_market_rows_keyed(db_data: Any, days: int = MARKET_FRESH_DAYS, listing_since: Any = None,
+                           include_external: bool = True) -> Dict[str, Dict[str, Any]]:
     """
     Giá thị trường còn mới để so: market_price_listing (cào 2 lần/ngày) + external_market_products
     (bộ dữ liệu Tiki đã nạp sẵn). Chỉ lấy tin HỢP LỆ: đã có người mua hoặc đánh giá, giá trong khoảng.
@@ -315,14 +324,16 @@ def load_market_rows(db_data: Any, days: int = MARKET_FRESH_DAYS) -> List[Dict[s
         if source:
             rows[key]["source"] = source
 
-    for d in db_data["external_market_products"].find(
+    for d in (db_data["external_market_products"].find(
         {}, {"external_id": 1, "title": 1, "price_vnd": 1, "sold_count": 1, "review_count": 1, "product_url": 1}
-    ):
+    ) if include_external else []):
         sold, reviews = _num(d.get("sold_count")), _num(d.get("review_count"))
         if sold >= 1 or reviews >= 1:
             _add(str(d.get("external_id") or d["_id"]), str(d.get("title") or ""), _num(d.get("price_vnd")), sold,
                  url=d.get("product_url") or None)
     # Bản mới cào ghi đè cùng sản phẩm (cùng khoá tiki_<id>) vì giá mới hơn
+    if listing_since is not None and listing_since > since:
+        since = listing_since  # chỉ đọc phần vừa cào thêm
     for d in db_data["market_price_listing"].find(
         {"is_valid": True, "last_seen_at": {"$gte": since}},
         {"title": 1, "price": 1, "sold": 1, "source": 1, "match_title": 1, "url": 1},
@@ -334,7 +345,7 @@ def load_market_rows(db_data: Any, days: int = MARKET_FRESH_DAYS) -> List[Dict[s
                      url=d.get("url") or None)
             continue
         _add(str(d["_id"]), str(d.get("title") or ""), _num(d.get("price")), _num(d.get("sold")), url=d.get("url") or None)
-    return list(rows.values())
+    return rows
 
 
 def _is_accessory(prep: str) -> bool:
@@ -394,7 +405,9 @@ class ComparableIndex:
         # Giá thị trường mới cào 2 lần/ngày (market_crawler.py), cùng cơ chế snapshot như trên
         self._market_ts = 0.0
         self._market: Tuple[List[Dict[str, Any]], Optional[csr_matrix]] = ([], None)
-        self._market_lock = threading.Lock()
+        self._market_keys: List[str] = []
+        self._market_lock = threading.Lock()        # chống nạp lại trùng
+        self._market_swap_lock = threading.Lock()   # đổi (rows, matrix, keys) nguyên khối
 
     # ------------------------------------------------------------------ build
     @classmethod
@@ -446,16 +459,26 @@ class ComparableIndex:
         return pd.concat(frames, ignore_index=True)
 
     def refresh_live(self, db_live: Any) -> None:
-        """Nạp sản phẩm đang bán công khai trên sàn, giá thật lấy từ product_variants.retail_price."""
+        """Nạp sản phẩm đang bán công khai trên sàn, giá thật lấy từ product_variants.retail_price.
+
+        Lần đầu nạp đồng bộ; các lần làm mới sau (mỗi LIVE_REFRESH_S) chạy ở NỀN, request dùng bản hiện có.
+        """
         if db_live is None or time.time() - self._live_ts < LIVE_REFRESH_S:
             return
         # Chỉ một luồng nạp lại; các luồng khác dùng tạm bản cũ thay vì cùng quét 20k sản phẩm
         if not self._live_lock.acquire(blocking=False):
             return
-        try:
-            self._refresh_live_locked(db_live)
-        finally:
-            self._live_lock.release()
+
+        def run() -> None:
+            try:
+                self._refresh_live_locked(db_live)
+            finally:
+                self._live_lock.release()
+
+        if self._live_ts == 0.0:
+            run()
+        else:
+            threading.Thread(target=run, daemon=True, name="f42-refresh-live").start()
 
     def _refresh_live_locked(self, db_live: Any) -> None:
         if time.time() - self._live_ts < LIVE_REFRESH_S:
@@ -497,24 +520,75 @@ class ComparableIndex:
         self._market_ts = 0.0
 
     def refresh_market(self, db_data: Any) -> None:
-        """Nạp giá thị trường hợp lệ (đã có người mua/đánh giá) cào trong MARKET_FRESH_DAYS ngày."""
+        """Nạp giá thị trường hợp lệ (đã có người mua/đánh giá) cào trong MARKET_FRESH_DAYS ngày.
+
+        Lần đầu nạp đồng bộ; các lần làm mới sau chạy ở NỀN (Atlas chậm: nạp lại toàn bộ mất 20–50s),
+        request trong lúc đó dùng bản hiện có.
+        """
         if db_data is None or time.time() - self._market_ts < LIVE_REFRESH_S:
             return
         if not self._market_lock.acquire(blocking=False):
             return
-        try:
-            if time.time() - self._market_ts < LIVE_REFRESH_S:
-                return
-            rows = load_market_rows(db_data)
-            matrix = self.vectorizer.transform([r["prep"] for r in rows]) if rows else None
+
+        def run() -> None:
+            try:
+                if time.time() - self._market_ts < LIVE_REFRESH_S:
+                    return
+                import datetime as _dt
+                started = _dt.datetime.now(_dt.timezone.utc) - _dt.timedelta(seconds=5)
+                keyed = load_market_rows_keyed(db_data)
+                keys = list(keyed.keys())
+                rows = [keyed[k] for k in keys]
+                matrix = self.vectorizer.transform([r["prep"] for r in rows]) if rows else None
+                # Tin cào thêm trong lúc đang nạp (đã gộp vào bản cũ) không được mất khi thay snapshot
+                late = load_market_rows_keyed(db_data, listing_since=started, include_external=False)
+                with self._market_swap_lock:
+                    rows, matrix, keys = self._merged(rows, matrix, keys, late)
+                    self._market = (rows, matrix)
+                    self._market_keys = keys
+                    self._market_ts = time.time()
+            except Exception as exc:  # noqa: BLE001 — DB lỗi thì dùng tạm snapshot cũ, thử lại lượt sau
+                import logging
+                logging.getLogger(__name__).warning("f42.refresh_market_failed: %s: %s", type(exc).__name__, exc)
+                self._market_ts = time.time()
+            finally:
+                self._market_lock.release()
+
+        if self._market_ts == 0.0:
+            run()
+        else:
+            threading.Thread(target=run, daemon=True, name="f42-refresh-market").start()
+
+    def _merged(self, rows: List[Dict[str, Any]], matrix: Optional[csr_matrix], keys: List[str],
+                new: Dict[str, Dict[str, Any]]) -> Tuple[List[Dict[str, Any]], Optional[csr_matrix], List[str]]:
+        """Gộp `new` vào snapshot: cùng khoá thì bản mới đè bản cũ (như thứ tự đè trong load_market_rows_keyed)."""
+        if not new:
+            return rows, matrix, keys
+        new_keys = list(new.keys())
+        new_rows = [new[k] for k in new_keys]
+        new_mat = self.vectorizer.transform([r["prep"] for r in new_rows])
+        if matrix is None or not rows:
+            return new_rows, new_mat, new_keys
+        keep = [i for i, k in enumerate(keys) if k not in new]
+        merged = vstack([matrix[keep], new_mat]).tocsr() if keep else new_mat
+        return [rows[i] for i in keep] + new_rows, merged, [keys[i] for i in keep] + new_keys
+
+    def merge_market_since(self, db_data: Any, since: Any) -> int:
+        """Gộp các tin vừa cào thêm (last_seen_at >= since) vào snapshot thay vì nạp lại toàn bộ. Trả số tin đã gộp."""
+        if db_data is None:
+            return 0
+        new = load_market_rows_keyed(db_data, listing_since=since, include_external=False)
+        if not new:
+            return 0
+        with self._market_swap_lock:
+            rows, matrix = self._market
+            keys = self._market_keys
+            if matrix is not None and len(keys) != len(rows):
+                return 0  # snapshot không khớp khoá (không xảy ra) — bỏ qua, lượt làm mới sau sẽ có
+            rows, matrix, keys = self._merged(rows, matrix, keys, new)
             self._market = (rows, matrix)
-            self._market_ts = time.time()
-        except Exception as exc:  # noqa: BLE001 — DB lỗi thì dùng tạm snapshot cũ, thử lại lượt sau
-            import logging
-            logging.getLogger(__name__).warning("f42.refresh_market_failed: %s: %s", type(exc).__name__, exc)
-            self._market_ts = time.time()
-        finally:
-            self._market_lock.release()
+            self._market_keys = keys
+        return len(new)
 
     # ------------------------------------------------------------------ query
     def _is_brandish(self, tok: str) -> bool:
@@ -811,6 +885,10 @@ class ComparableIndex:
         cands, note, exact_tier = self.search_detail(query, exclude_idx=exclude_idx, wide=wide, skip=skip)
         removed = set(excluded or ())
         cands = [c for c in cands if item_key(c.title) not in removed]
+        judged = None
+        if judge and cands and dead:
+            # Phán quyết theo từng tiêu đề (có cache): phán trước cả tin có thể đã gỡ, phần thừa bỏ qua bên dưới
+            judged = _SIDE_POOL.submit(judge, [c.title for c in cands])
         if dead and cands:
             gone = dead([c.url for c in cands])
             cands = [c for c in cands if c.url not in gone]
@@ -822,7 +900,9 @@ class ComparableIndex:
                 cands = fit
         ai_removed = 0
         if judge and cands:
-            off = {item_key(t) for t in judge([c.title for c in cands])}
+            alive = {c.title for c in cands}
+            off_titles = judged.result() if judged is not None else judge([c.title for c in cands])
+            off = {item_key(t) for t in off_titles if t in alive}
             kept = [c for c in cands if item_key(c.title) not in off]
             ai_removed, cands = len(cands) - len(kept), kept
             removed |= off
