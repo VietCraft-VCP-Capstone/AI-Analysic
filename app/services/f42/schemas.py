@@ -25,6 +25,10 @@ class SuggestionRequest(BaseModel):
     productType: Optional[str] = None
     # Chỉ tính lại giá (seller đổi giá vốn): bỏ lượt gọi LLM viết tên/mô tả
     pricing_only: bool = False
+    # Chỉ viết mô tả (bước cuối, khi seller đã chốt tên/thẻ): bỏ cào giá và so sánh sản phẩm tương tự
+    description_only: bool = False
+    # Lượt gợi ý đầu: seller sẽ bấm viết mô tả sau, nên bỏ phần mô tả để tiết kiệm lượt gọi AI
+    skip_description: bool = False
     # Tiêu đề các tin minh chứng người bán bỏ chọn: không dùng để tính giá
     excluded_comparables: List[str] = Field(default_factory=list, max_length=100)
 
@@ -140,6 +144,8 @@ class DescriptionStructure(BaseModel):
     specs: List[SpecItem] = Field(default_factory=list)
     highlights: List[str] = Field(default_factory=list)
     care_guide: Optional[str] = None
+    styling_tips: Optional[str] = None
+    order_notes: Optional[str] = None
 
 
 class ContentResult(BaseModel):
