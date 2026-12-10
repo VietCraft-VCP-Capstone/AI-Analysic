@@ -171,14 +171,6 @@ class MarketMiningService:
         p_min = int(round(p_min / 5000.0) * 5000)
         p_max = int(round(p_max / 5000.0) * 5000)
 
-        # 4. Trích xuất top tags đang có cầu cao từ niche_score
-        niche_coll = db()["niche_score"]
-        niches = list(niche_coll.find(
-            {"category_id": {"$in": target_cats}},
-            {"keyword": 1, "gap_score": 1, "trend": 1}
-        ).sort("gap_score", -1).limit(5))
-
-        top_attributes = [n["keyword"] for n in niches if n.get("keyword")]
 
         return {
             "cluster_name": cluster_name,
@@ -188,6 +180,6 @@ class MarketMiningService:
             "market_price_range": f"{p_min:,}đ - {p_max:,}đ".replace(",", "."),
             "price_min": p_min,
             "price_max": p_max,
-            "top_attributes": top_attributes,
+            "top_attributes": [],
             "sample_listings": sample_listings[:4],
         }

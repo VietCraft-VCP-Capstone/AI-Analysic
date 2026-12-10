@@ -190,7 +190,6 @@ favorited_count
 | F36 | `GET` · `POST` · `DELETE /api/analytics/competitor-tracking` | `shopId` (body) | `mart_competitor` | Đạt |
 | F37 | `GET /api/analytics/forecast/revenue` | `targetId`, `window` | `forecast_point` | Đạt |
 | F38 | `GET /api/analytics/forecast/seasonal` | `categoryId?` | `seasonal_profile` | Hưng |
-| F39 | `GET /api/analytics/forecast/niches` | `categoryId?` | `niche_score` | Hưng |
 | F40 | `GET /api/analytics/forecast/radar` | — | `mart_demand` | Hưng |
 | F41 | `GET /api/analytics/forecast/recommendations` | — | gộp 3 mart | Đạt |
 
@@ -424,17 +423,6 @@ giao, mặc định **−21 ngày**.
 Danh mục không có mùa vụ rõ → MSG150 *"Ngành hàng này có nhu cầu ổn định quanh năm"*.
 ✅ Endpoint này trả `meta.source.mode = "live"` — chạy trên Google Trends Việt Nam
 **thật** (`data-collection.trend_interest`), không cần nhãn cảnh báo.
-
-### F39 · `GET /api/analytics/forecast/niches?categoryId=`
-```json
-{"niches":[{"rank":1,"tag_id":"ao-cap-doi","demand_pct":91,"supply_pct":22,
-            "gap_score":69,"n_listings":14,"demand_index":58.2,"trend":"rising",
-            "sparkline_7d":[12,14,13,18,22,25,31]}],
- "computed_at":"..."}
-```
-`BR-210` tính lại mỗi 24h lúc nửa đêm GMT+7.
-⚠️ `BR-211` **bắt buộc lọc bỏ ngách chứa từ khoá cấm** (bản quyền / NSFW) — đọc
-collection `banned_keywords` trên sàn live. Chưa lọc thì không được bật endpoint này.
 
 ### F40 · `GET /api/analytics/forecast/radar`
 ```json
