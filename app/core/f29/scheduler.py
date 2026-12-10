@@ -321,10 +321,10 @@ def start_scheduler():
     except Exception as e:  # noqa: BLE001
         print(f"[f29_scheduler] Khong kiem tra duoc quet lai khi khoi dong: {type(e).__name__}: {e}", flush=True)
     try:
-        from app.core.listing_intel.jobs import register
+        from app.core.trends.jobs import register
         register(scheduler)
     except Exception as e:  # noqa: BLE001
-        print(f"[f29_scheduler] Khong dang ky duoc job Listing Intel: {type(e).__name__}: {e}", flush=True)
+        print(f"[f29_scheduler] Khong dang ky duoc job xu huong tuan: {type(e).__name__}: {e}", flush=True)
     # Catalog đa sàn do GitHub Actions thu (collect-market.yml); ở đây chỉ tính trước phần thị trường của Seasonal
     scheduler.add_job(
         warm_seasonal_market,

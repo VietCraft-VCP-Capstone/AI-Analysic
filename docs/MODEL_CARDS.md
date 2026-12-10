@@ -48,6 +48,3 @@ Phương pháp: một lần khởi động làm nóng, sau đó chạy 3 lần v
 
 Chưa đo accuracy hay AUC trên dữ liệu VietCraft. Không có con số chất lượng nào trong tài liệu này.
 
-## Kiểm thử
-
-- `tests/listing_intel/test_siglip_smoke.py`: 2 passed khi có weights. Khi thiếu weights, cả 2 test được skip với lý do "model ONNX chua tai".

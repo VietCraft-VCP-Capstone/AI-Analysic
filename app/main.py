@@ -110,7 +110,7 @@ async def lifespan(app: FastAPI):
 
             from app.core.f29.checks import category, describe
             from app.core.f29.shared import embedder
-            from app.core.listing_intel import trend_store
+            from app.core.trends import trend_store
             trend_store.weekly_series()
             embedder.embed_texts(["warm"])
             embedder.embed_images([Image.new("RGB", (32, 32))])

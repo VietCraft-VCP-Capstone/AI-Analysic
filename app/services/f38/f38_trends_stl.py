@@ -5,7 +5,7 @@ from datetime import date, datetime, timedelta
 from typing import Any, Dict, List, Optional
 
 from app.api.v1._live import db_live, la_shop_live
-from app.core.listing_intel.trend_store import weekly_series
+from app.core.trends.trend_store import weekly_series
 from app.core.redis_cache import cache_get_json, cache_set_json
 from app.core.seasonal_intel import real_stl
 from app.services.f38.f38_constants import TZ_VN, VALID_ORDER_FILTER, VC_ORDER_WINDOW_DAYS, cutoff_utc_dt
