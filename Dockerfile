@@ -20,15 +20,14 @@ COPY app/core/f29/shared/embedder.py app/core/f29/shared/
 COPY scripts/siglip/fetch_models.py scripts/siglip/
 RUN python -m scripts.siglip.fetch_models
 
-# Model tách nền phôi cho mockup POD (BiRefNet-lite, MIT)
+# Model tách nền phôi cho mockup POD (IS-Net, Apache-2.0; BiRefNet-lite cần ~7 GB RAM nên không dùng mặc định)
 ENV SEG_MODEL_DIR=/opt/vietcraft-seg
 COPY app/services/segment_service.py app/services/
 COPY scripts/seg/ scripts/seg/
 RUN python -m scripts.seg.fetch_model
 
-# Mô hình đọc chữ CCCD (EasyOCR, tiếng Việt + Anh): tải sẵn lúc build, không để lần quét đầu tiên mới tải
-# (khi đó vượt 30 giây chờ của backend nên báo lỗi quét sau mỗi lần deploy)
-RUN python -c "import easyocr; easyocr.Reader(['vi', 'en'], gpu=False)"
+# Model EasyOCR (quét CCCD) tải sẵn vào image: trước đây tải lúc chạy, mỗi lần tạo lại container phải tải lại
+RUN python -c "import easyocr; easyocr.Reader(['vi', 'en'], gpu=False, verbose=False)"
 
 COPY . .
 

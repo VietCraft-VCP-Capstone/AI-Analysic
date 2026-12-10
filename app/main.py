@@ -85,6 +85,20 @@ async def lifespan(app: FastAPI):
         from app.services.f42.comparable_pricing import ComparableIndex
         if ComparableIndex.get() is not None:
             ra("  [OK] F42 comparable index (TF-IDF): da fit san (warm-up), request dau khong con cham.")
+
+            def warm_f42_snapshots():
+                # Nạp sẵn giá thị trường + sản phẩm sàn (Atlas chậm: 20–50s) để request đầu không phải chờ
+                try:
+                    from app.services.f42.orchestrator import _get_data_db, _get_live_db
+                    idx = ComparableIndex.get()
+                    idx.refresh_market(_get_data_db())
+                    idx.refresh_live(_get_live_db())
+                    print("  [OK] F42: da nap san gia thi truong + san pham san (nen).", flush=True)
+                except Exception as e:  # noqa: BLE001
+                    print(f"  [!] F42 nap san that bai: {type(e).__name__}: {e}", flush=True)
+
+            import threading as _th
+            _th.Thread(target=warm_f42_snapshots, daemon=True, name="f42-warm").start()
         else:
             ra("  [!] F42: thieu tiki23/tiki26.parquet, goi y gia se dung tam gia cao trong MongoDB.")
     except Exception as e:
@@ -108,6 +122,15 @@ async def lifespan(app: FastAPI):
 
     import threading
     threading.Thread(target=warm_f29, daemon=True).start()
+
+    try:
+        from app.core.response_cache import start_refresher
+        if start_refresher():
+            ra("  [OK] Response cache: Redis san sang, luong lam moi truoc (Seasonal) da bat.")
+        else:
+            ra("  [!] Response cache: KHONG co Redis (REDIS_URL) -> chi cache trong tien trinh.")
+    except Exception as e:
+        ra(f"  [!] Response cache KHONG bat duoc: {type(e).__name__}: {e}")
 
     if settings.ENABLE_INPROCESS_SCHEDULER:
         try:

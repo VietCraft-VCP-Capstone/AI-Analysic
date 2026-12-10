@@ -12,6 +12,8 @@ Gemini KHÔNG định giá; chỉ viết tiêu đề / mô tả / tag và mọi 
 
 import logging
 import time
+from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional, Set
 from pymongo import MongoClient
 
@@ -63,6 +65,11 @@ TAG_SUGGEST_COUNT = 30  # không giới hạn thực tế: mọi thẻ đúng s�
 from app.services.f42.title_builder import drop_filler, fill_titles, title_keywords
 
 logger = logging.getLogger(__name__)
+
+# Gọi Gemini song song với bước so giá (hai việc độc lập, Gemini mất ~4s)
+_GEMINI_POOL = ThreadPoolExecutor(max_workers=4, thread_name_prefix="f42-gemini")
+# Đọc dữ liệu / cào theo yêu cầu: các việc độc lập chạy song song thay vì nối tiếp
+_IO_POOL = ThreadPoolExecutor(max_workers=8, thread_name_prefix="f42-io")
 
 _client_live: Optional[MongoClient] = None
 _cached_categories: List[Dict[str, Any]] = []
@@ -376,14 +383,17 @@ class F42Orchestrator:
         seller_text = " ".join(x for x in (title_input, material_in, extra_attr, category_name_in or "") if x)
 
         # ---------------- Khối 0: dữ liệu ----------------
+        trends_future = _IO_POOL.submit(
+            MarketDataAggregator.fetch_google_trending_data,
+            query=without_colors(title_input) or category_name_in or "", category_name=category_name_in or "", db_data=db_data
+        )
         internal_market = MarketDataAggregator.fetch_internal_platform_data(
             title=title_input, category_name=category_name_in or "", db_live=db_live
         )
         # Google gợi ý không trả gì cho câu dài có màu ("quần dài ống rộng màu trắng và nâu"): tìm theo tên không màu
-        trend_query = without_colors(title_input) or category_name_in or ""
-        keyword_data = MarketDataAggregator.fetch_google_trending_data(
-            query=trend_query, category_name=category_name_in or "", db_data=db_data
-        )
+        keyword_data = trends_future.result()
+
+        use_gemini = MarketAIAdvisor.is_gemini_available() and bool(title_input) and not req.pricing_only
 
         excluded = {item_key(t) for t in req.excluded_comparables if t.strip()}
         comp_est: Optional[ComparableEstimate] = None
@@ -400,15 +410,22 @@ class F42Orchestrator:
                 model_sig = index.model_signature(title_input)
                 search_term = " ".join(model_sig) or without_colors(title_input)
                 if not comp_est.usable or comp_est.confidence == "low":
-                    crawled = fetch_on_demand(db_data, search_term)
+                    crawl_started = datetime.now(timezone.utc) - timedelta(seconds=5)
                     # Tiêu đề dài ("váy đầm kiểu dáng đơn giản, màu be") Tiki/Etsy tìm ra ít: cào thêm theo tên loại
                     type_term = "" if model_sig else _type_term(title_input, effective_material)
+                    jobs = [_IO_POOL.submit(fetch_on_demand, db_data, search_term),
+                            _IO_POOL.submit(fetch_etsy_on_demand, db_data, type_term or search_term)]
                     if type_term and type_term != search_term:
-                        crawled = fetch_on_demand(db_data, type_term) or crawled
-                    crawled = fetch_etsy_on_demand(db_data, type_term or search_term) or crawled
+                        jobs.append(_IO_POOL.submit(fetch_on_demand, db_data, type_term))
+                    crawled = False
+                    for job in jobs:   # đợi đủ cả ba; một nguồn lỗi không làm hỏng nguồn khác
+                        try:
+                            crawled = bool(job.result()) or crawled
+                        except Exception as exc:  # noqa: BLE001
+                            logger.warning("f42.on_demand_failed: %s: %s", type(exc).__name__, exc)
                     if crawled:
-                        index.invalidate_market()
-                        index.refresh_market(db_data)
+                        # Chỉ gộp các tin vừa cào (nạp lại toàn bộ qua Atlas từng mất 20–50s)
+                        index.merge_market_since(db_data, crawl_started)
                         comp_est = index.estimate(combined_query, dead=dead)
                 # Bỏ tin người bán bỏ chọn và tin AI thấy khác loại rồi tính lại trên phần còn lại
                 judge = ((lambda titles: off_type_titles(parsed.pricing_query, titles))
@@ -436,7 +453,7 @@ class F42Orchestrator:
                                   seller_text, banned)
         ai_data: Optional[Dict[str, Any]] = None
         ai_errors: List[str] = []
-        if MarketAIAdvisor.is_gemini_available() and title_input and not req.pricing_only:
+        if use_gemini:
             try:
                 for attempt in range(2):  # mô tả bị lọc hết (nêu công dụng chưa ghi...) thì viết lại 1 lần
                     raw = MarketAIAdvisor.call_gemini_analysis(
