@@ -15,6 +15,9 @@ PRICE_ROUND_STEP: int = int(os.getenv("F42_PRICE_ROUND_STEP", 1000))
 VIETCRAFT_WEIGHT: float = float(os.getenv("F42_VIETCRAFT_WEIGHT", 3.0))
 LLM_FILTER_ENABLED: bool = os.getenv("F42_LLM_FILTER", "1") != "0"  # AI loại tin khác loại khỏi minh chứng
 LINK_CHECK_ENABLED: bool = os.getenv("F42_LINK_CHECK", "1") != "0"      # bỏ tin Tiki đã gỡ khỏi minh chứng
+# Gemini chỉ viết nội dung (không định giá): dùng luôn kết quả gọi sớm dù tóm tắt P25/P50/P75 sàn
+# đổi chút sau khi AI loại tin khác loại. Đặt F42_GEMINI_STRICT_SUMMARY=1 để gọi lại Gemini như trước (+3–4s).
+GEMINI_STRICT_SUMMARY: bool = os.getenv("F42_GEMINI_STRICT_SUMMARY", "0") == "1"
 # Etsy là nguồn tham khảo PHỤ (thị trường quốc tế, thường cao hơn trong nước): trọng số thấp và đối chiếu với giá trong nước
 ETSY_WEIGHT: float = float(os.getenv("F42_ETSY_WEIGHT", 0.4))
 ETSY_MAX_COMPARABLES: int = int(os.getenv("F42_ETSY_MAX_COMPARABLES", 8))
@@ -48,7 +51,7 @@ RISKY_CLAIMS: List[str] = [
     "fda", "iso", "nhập khẩu", "bảo hành", "hoàn tiền", "tốt nhất", "số 1", "rẻ nhất",
     "duy nhất", "cam kết 100%", "điều trị", "trị mụn", "trị nám", "chữa bệnh", "chữa trị",
     "giảm cân", "chống lão hóa", "authentic", "hàng hiệu", "100% hình ảnh thực tế", "đổi trả",
-    "miễn phí vận chuyển", "kiểm định chất lượng"
+    "miễn phí vận chuyển", "kiểm định chất lượng", "an toàn", "chất lượng đảm bảo", "đảm bảo chất lượng", "giảm căng thẳng", "cháy lâu", "cháy đều"
 ]
 
 # Sản phẩm đang bán công khai trên sàn — trùng với điều kiện PUBLIC của BE (ProductsService.suggest).

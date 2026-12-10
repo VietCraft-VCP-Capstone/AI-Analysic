@@ -241,7 +241,6 @@ python app/core/writer.py
 | F36 | `GET·POST·DELETE /api/analytics/competitor-tracking` | 344 | theo dõi tối đa 10 shop |
 | F37 | `GET /api/analytics/forecast/revenue` | 257 | 30/60/90 ngày · ARIMA MASE 0,83 vs mốc 1,10 |
 | F38 | `GET /api/analytics/forecast/seasonal` | 254 | "quà tết" đỉnh tuần 1 → tung hàng 23/11–14/12 |
-| F39 | `GET /api/analytics/forecast/niches` | 168 | "áo đồng phục" cầu 97,7% / cung 13,6% |
 | F40 | `GET /api/analytics/forecast/radar` | 176 | 10 tag tăng nhanh nhất |
 | F41 | `GET /api/analytics/forecast/recommendations` | 269 | tối đa 5 khuyến nghị, đã cá nhân hoá |
 
@@ -317,7 +316,6 @@ Ba file nền dùng chung — **sửa là ảnh hưởng cả 16**:
 | Trọng số 5 trục điểm sức khoẻ | `TRONG_SO` |
 | Ngưỡng dò bất thường, chặn chuỗi thưa | `TOI_THIEU_NGAY_CO_BAN`, `zscore_service.DEFAULT_THRESHOLD` |
 | Mô hình dự báo | `build_forecast_point` |
-| Cách chọn ngách | `build_niche_score` |
 
 ```bash
 python -m app.core.build_marts <tên_mart>
@@ -380,7 +378,7 @@ Ba dòng trên đủ dùng 95% thời gian. Khi cần lệnh lẻ:
 source .venv/bin/activate                          # Windows: .venv\Scripts\activate
 
 python -m app.core.build_marts --all               # dựng 9 mart
-python -m app.core.build_marts niche_score         # dựng lại một bảng
+python -m app.core.build_marts seasonal_profile    # dựng lại một bảng
 python tests/test_api_contract.py                  # 12/12
 python scripts/validate_mart.py --all --offline    # 9/9
 python scripts/peek.py listing_daily --limit 3     # xem một bảng trên MongoDB
@@ -410,7 +408,7 @@ run dự án
 | Việc | Cách chạy | Ghi chú |
 |---|---|---|
 | Model ONNX SigLIP2 (394 MB) | `python -m scripts.siglip.fetch_models` | Ghim revision HF và sha256, tải vào file `.part` rồi mới đổi tên. Dockerfile đã chạy lệnh này lúc build, `LI_MODEL_DIR=/opt/vietcraft-li/siglip2-base-patch16-224`. Thiếu model thì banner khởi động báo `[!!] F29: THIEU model SigLIP`. |
-| Dữ liệu trend | tự động | Đọc `trend_interest` (weekly) từ `MONGODB_URI` của app, hoặc `LI_TREND_MONGO_URI` nếu đặt. Tên DB lấy từ `LI_TREND_DB` (mặc định `data-collection`). Không có dữ liệu thì đọc `vc-data` (máy dev), rồi tới `app/core/listing_intel/data/trend_weekly.json`. Kết quả, kể cả rỗng, được cache 1 giờ. |
+| Dữ liệu trend | tự động | Đọc `trend_interest` (weekly) từ `MONGODB_URI` của app, hoặc `LI_TREND_MONGO_URI` nếu đặt. Tên DB lấy từ `LI_TREND_DB` (mặc định `data-collection`). Không có dữ liệu thì đọc `vc-data` (máy dev), rồi tới `app/core/trends/data/trend_weekly.json`. Kết quả, kể cả rỗng, được cache 1 giờ. |
 | Job tuần `li_weekly_trends` | thứ Hai 03:00 | Chạy cùng bộ chấm tự động (`ENABLE_INPROCESS_SCHEDULER`). Cần `trendspy`; Google thường trả 429 cho IP server. |
 
 Chạy một worker uvicorn và một replica (scheduler chạy trong tiến trình), RAM tối thiểu 3 GB.

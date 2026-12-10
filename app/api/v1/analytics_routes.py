@@ -34,7 +34,6 @@ ENDPOINTS: List[Dict[str, Any]] = [
     {"f": "F36", "method": "POST",   "path": "/api/analytics/competitor-tracking",       "mart": "mart_competitor",     "owner": "Đạt",  "params": ["shopId"]},
     {"f": "F36", "method": "DELETE", "path": "/api/analytics/competitor-tracking",       "mart": "mart_competitor",     "owner": "Đạt",  "params": ["shopId"]},
     {"f": "F38", "method": "GET",    "path": "/api/analytics/forecast/seasonal",         "mart": "seasonal_profile",    "owner": "Hưng", "params": ["categoryId"]},
-    {"f": "F39", "method": "GET",    "path": "/api/analytics/forecast/niches",           "mart": "niche_score",         "owner": "Hưng", "params": ["categoryId"]},
 ]
 
 # F nào đã có router thật — thêm dòng ở đây là khung tự nhường chỗ.
@@ -51,7 +50,6 @@ DA_LAM: Dict[str, str] = {
     "F35": "app.api.v1.f35_pricing",
     "F36": "app.api.v1.f36_competitor_tracking",
     "F38": "app.api.v1.f38_seasonal",
-    "F39": "app.api.v1.f39_niches",
     "F43": "app.api.v1.f43_money",
 }
 
@@ -117,7 +115,7 @@ if __name__ == "__main__":
     print("=== TỰ KIỂM TRA MODULE ANALYTICS_ROUTES.PY ===")
 
     ma_f = {e["f"] for e in ENDPOINTS}
-    mong_doi = {f"F{n}" for n in range(26, 42)} - {"F31", "F37", "F40", "F41"}
+    mong_doi = {f"F{n}" for n in range(26, 42)} - {"F31", "F37", "F39", "F40", "F41"}
     assert ma_f == mong_doi, f"thiếu/thừa: {mong_doi ^ ma_f}"
     print(f"✓ đủ {len(mong_doi)} mã tính năng ({len(ENDPOINTS)} đường dẫn, F36 có 3 method)")
 

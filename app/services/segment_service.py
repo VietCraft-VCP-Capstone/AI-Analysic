@@ -1,9 +1,13 @@
-"""Tách phôi khỏi nền ảnh (salient object segmentation) bằng BiRefNet-lite qua ONNX.
+"""Tách phôi khỏi nền ảnh (salient object segmentation) bằng IS-Net (mặc định) hoặc BiRefNet-lite qua ONNX.
 
 Dùng cho mockup POD: biết chính xác pixel nào là phôi thì mới đổi màu phôi được mà không
 tô nhầm nền nhiều màu hay bóng đổ. Model tách vật thể nổi bật, bóng đổ dưới phôi nằm ngoài mask.
 
-Giấy phép: BiRefNet (MIT). Không dùng BRIA RMBG vì cấm thương mại.
+Giấy phép: IS-Net/DIS (Apache-2.0), BiRefNet (MIT). Không dùng BRIA RMBG vì cấm thương mại.
+
+Bộ nhớ (đo 09/12/2026, CPU, ảnh 1024px): BiRefNet-lite cần ~6,9 GB đỉnh cho một ảnh và ~2 phút khi
+phải dùng swap, không chạy được trên VPS 8 GB. IS-Net cần ~0,85 GB đỉnh, ~6 s/ảnh. Vì vậy mặc định
+là IS-Net; đặt SEG_MODEL=birefnet-general-lite (và tải lại model) chỉ khi máy có nhiều RAM.
 Model tải một lần về SEG_MODEL_DIR (mặc định ~/.cache/vietcraft-seg) bằng scripts/seg/fetch_model.py.
 """
 
@@ -26,7 +30,7 @@ MODELS = {
         "isnet-general-use.onnx", 1024, (0.5, 0.5, 0.5), (1.0, 1.0, 1.0), False,
     ),
 }
-MODEL_NAME = os.environ.get("SEG_MODEL", "birefnet-general-lite")
+MODEL_NAME = os.environ.get("SEG_MODEL", "isnet-general-use")
 MODEL_DIR = Path(os.environ.get("SEG_MODEL_DIR") or "~/.cache/vietcraft-seg").expanduser()
 MAX_SIDE = 4096
 
@@ -57,6 +61,11 @@ def _get_session():
 
                 opts = ort.SessionOptions()
                 opts.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_ALL
+                # Không giữ arena/mem pattern: tách nền ít khi gọi (mask lưu ở DB), trả RAM lại cho
+                # hệ điều hành sau mỗi lần chạy thay vì giữ vài trăm MB đến vài GB mãi mãi.
+                opts.enable_cpu_mem_arena = False
+                opts.enable_mem_pattern = False
+                opts.intra_op_num_threads = 1
                 _session = ort.InferenceSession(str(model_path()), opts, providers=["CPUExecutionProvider"])
     return _session
 

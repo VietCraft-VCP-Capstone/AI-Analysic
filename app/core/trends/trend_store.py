@@ -117,8 +117,34 @@ def _load() -> dict:
     return data
 
 
+_refreshing = threading.Event()
+
+
+def _refresh_in_background() -> None:
+    """Nạp lại ở nền; request vẫn nhận bản cũ (Atlas chậm, nạp lại mất ~17s)."""
+    if _refreshing.is_set():
+        return
+    _refreshing.set()
+
+    def run() -> None:
+        try:
+            data = _load()
+            if data:
+                with _lock:
+                    _cache.update(data=data, at=time.monotonic())
+        except Exception as exc:  # noqa: BLE001
+            log.warning("trend_interest background refresh failed: %s", exc)
+        finally:
+            _refreshing.clear()
+
+    threading.Thread(target=run, daemon=True, name="trend-store-refresh").start()
+
+
 def weekly_series() -> dict:
     with _lock:
-        if _cache["data"] is None or time.monotonic() - _cache["at"] > TTL:
+        if _cache["data"] is None:
+            # Lần đầu: chưa có bản nào để trả, nạp đồng bộ (main.py warm-up lúc khởi động)
             _cache.update(data=_load(), at=time.monotonic())
+        elif time.monotonic() - _cache["at"] > TTL:
+            _refresh_in_background()
         return _cache["data"]

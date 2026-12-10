@@ -8,6 +8,8 @@ Không nguồn nào đủ dữ liệu thì không nhân gì (chỉ còn mức ng
 """
 from __future__ import annotations
 
+import threading
+
 from datetime import date, datetime, timedelta
 from statistics import median
 from typing import Any, Dict, Iterable, List, Optional
@@ -118,6 +120,27 @@ def load_platform_order_times(hom_nay: date) -> List[Dict[str, Any]]:
         return []
 
 
+_TIKI_DOCS_LOCK = threading.Lock()
+_TIKI_DOCS: Dict[str, Any] = {"day": None, "docs": None}
+
+
+def _tiki_sold_history_docs(data_db: Any, hom_nay: date) -> List[Dict[str, Any]]:
+    """Tin Tiki có lịch sử bán, đọc MỘT lần mỗi ngày rồi dùng chung cho mọi dịp.
+
+    Truy vấn giống hệt nhau cho mọi dịp (chỉ khác bước lọc từ khóa phía Python), trước đây bị gọi lại cho
+    từng dịp trong lịch (~20 lần / request, ~13s mỗi lần qua Atlas). Dữ liệu ~1.3 MB.
+    """
+    day = hom_nay.isoformat()
+    with _TIKI_DOCS_LOCK:
+        if _TIKI_DOCS["day"] != day or _TIKI_DOCS["docs"] is None:
+            docs = list(data_db["market_price_listing"].find(
+                {"source": "tiki", "sold_history.1": {"$exists": True}},
+                {"_id": 0, "keywords": 1, "title": 1, "sold_history": {"$slice": -300}},
+            ).limit(8000))
+            _TIKI_DOCS.update(day=day, docs=docs)
+        return _TIKI_DOCS["docs"]
+
+
 def market_uplift_for_camp(camp: Dict[str, Any], start: date, end: date, hom_nay: date) -> Optional[Dict[str, Any]]:
     """
     Mức tăng tốc độ bán trên Tiki cho dịp: đang trong mùa thì đo kỳ hiện tại (đủ ≥ 7 ngày),
@@ -141,10 +164,7 @@ def market_uplift_for_camp(camp: Dict[str, Any], start: date, end: date, hom_nay
         data_db = _get_data_db()
         if data_db is not None:
             terms = occasion_terms(camp.get("search_keywords") or []) | occasion_markers(str(camp.get("id")))
-            docs = data_db["market_price_listing"].find(
-                {"source": "tiki", "sold_history.1": {"$exists": True}},
-                {"_id": 0, "keywords": 1, "title": 1, "sold_history": {"$slice": -300}},
-            ).limit(8000)
+            docs = _tiki_sold_history_docs(data_db, hom_nay)
             relevant = [d for d in docs if any(is_relevant(k, terms) for k in (d.get("keywords") or []))]
             uplift = market_uplift_from_sold_history(relevant, w_start, w_today)
     except Exception:  # noqa: BLE001

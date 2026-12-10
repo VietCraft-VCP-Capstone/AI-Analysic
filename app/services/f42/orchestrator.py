@@ -12,6 +12,8 @@ Gemini KHÔNG định giá; chỉ viết tiêu đề / mô tả / tag và mọi 
 
 import logging
 import time
+from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional, Set
 from pymongo import MongoClient
 
@@ -59,7 +61,15 @@ from app.services.f42.input_parser import ParsedInput, parse_seller_input, witho
 from app.services.f42.tag_mining import fetch_tags_from_db
 from app.services.f42.tag_curator import curate_tags, normalize_tag
 
+TAG_SUGGEST_COUNT = 30  # không giới hạn thực tế: mọi thẻ đúng sản phẩm đều đưa ra, ưu tiên từ khóa hot rồi thẻ trong kho
+from app.services.f42.title_builder import drop_filler, fill_titles, title_keywords
+
 logger = logging.getLogger(__name__)
+
+# Gọi Gemini song song với bước so giá (hai việc độc lập, Gemini mất ~4s)
+_GEMINI_POOL = ThreadPoolExecutor(max_workers=4, thread_name_prefix="f42-gemini")
+# Đọc dữ liệu / cào theo yêu cầu: các việc độc lập chạy song song thay vì nối tiếp
+_IO_POOL = ThreadPoolExecutor(max_workers=8, thread_name_prefix="f42-io")
 
 _client_live: Optional[MongoClient] = None
 _cached_categories: List[Dict[str, Any]] = []
@@ -145,6 +155,8 @@ def _build_full_seo_description_text(desc_obj: Any) -> str:
     specs = getattr(desc_obj, "specs", []) or []
     highlights = getattr(desc_obj, "highlights", []) or []
     care_guide = getattr(desc_obj, "care_guide", None)
+    styling_tips = getattr(desc_obj, "styling_tips", None)
+    order_notes = getattr(desc_obj, "order_notes", None)
 
     sections: List[str] = []
     if intro:
@@ -155,6 +167,10 @@ def _build_full_seo_description_text(desc_obj: Any) -> str:
         sections.append("Điểm nổi bật\n" + "\n".join(f"  • {h}" for h in highlights))
     if care_guide:
         sections.append(f"Hướng dẫn bảo quản\n{care_guide}")
+    if styling_tips:
+        sections.append(f"Gợi ý phối đồ & sử dụng\n{styling_tips}")
+    if order_notes:
+        sections.append(f"Lưu ý khi đặt hàng\n{order_notes}")
     return "\n\n".join(sections).strip()
 
 
@@ -300,6 +316,20 @@ _GROWTH_LABELS = {
 }
 
 
+def _hot_title_keywords(comp_est: Optional[ComparableEstimate], query: str, category_name: str, keyword_data: Dict[str, Any],
+                        title: str, seller_text: str, banned: Set[str]) -> List[str]:
+    """Từ khóa đang hot để viết tên: Google (xu hướng + gợi ý tìm kiếm), bán chạy trên sàn, cụm hay dùng ở tin giống."""
+    try:
+        cands: List[str] = [*keyword_data.get("trend_keywords", [])[:5], *keyword_data.get("suggest_keywords", [])[:8]]
+        cands += [it.get("keyword", "") for it in ExternalMarketProvider.get_lifted_keywords(category_name, query, top_n=12)]
+        if comp_est is not None and comp_est.comparables:
+            cands += [kw for kw, _, _ in ComparableIndex.mine_keywords(comp_est.comparables, query, top_n=8)]
+        return title_keywords(cands, title, seller_text, banned)
+    except Exception as exc:  # noqa: BLE001 — thiếu từ khóa hot thì viết tên như cũ
+        logger.warning("f42.hot_keywords_failed: %s: %s", type(exc).__name__, exc)
+        return []
+
+
 def _dedup_key(tag: str) -> str:
     return strip_accents(tag).replace(" ", "")
 
@@ -353,19 +383,24 @@ class F42Orchestrator:
         seller_text = " ".join(x for x in (title_input, material_in, extra_attr, category_name_in or "") if x)
 
         # ---------------- Khối 0: dữ liệu ----------------
+        trends_future = _IO_POOL.submit(
+            MarketDataAggregator.fetch_google_trending_data,
+            query=without_colors(title_input) or category_name_in or "", category_name=category_name_in or "", db_data=db_data
+        )
         internal_market = MarketDataAggregator.fetch_internal_platform_data(
             title=title_input, category_name=category_name_in or "", db_live=db_live
         )
-        keyword_data = MarketDataAggregator.fetch_google_trending_data(
-            query=title_input or category_name_in or "", category_name=category_name_in or "", db_data=db_data
-        )
+        # Google gợi ý không trả gì cho câu dài có màu ("quần dài ống rộng màu trắng và nâu"): tìm theo tên không màu
+        keyword_data = trends_future.result()
+
+        use_gemini = MarketAIAdvisor.is_gemini_available() and bool(title_input) and not req.pricing_only
 
         excluded = {item_key(t) for t in req.excluded_comparables if t.strip()}
         comp_est: Optional[ComparableEstimate] = None
         model_sig: List[str] = []
         try:
             index = ComparableIndex.get(db_data)
-            if index is not None and combined_query:
+            if index is not None and combined_query and not req.description_only:
                 index.refresh_live(db_live)
                 index.refresh_market(db_data)
                 dead = dead_urls if config.LINK_CHECK_ENABLED else None
@@ -375,15 +410,22 @@ class F42Orchestrator:
                 model_sig = index.model_signature(title_input)
                 search_term = " ".join(model_sig) or without_colors(title_input)
                 if not comp_est.usable or comp_est.confidence == "low":
-                    crawled = fetch_on_demand(db_data, search_term)
+                    crawl_started = datetime.now(timezone.utc) - timedelta(seconds=5)
                     # Tiêu đề dài ("váy đầm kiểu dáng đơn giản, màu be") Tiki/Etsy tìm ra ít: cào thêm theo tên loại
                     type_term = "" if model_sig else _type_term(title_input, effective_material)
+                    jobs = [_IO_POOL.submit(fetch_on_demand, db_data, search_term),
+                            _IO_POOL.submit(fetch_etsy_on_demand, db_data, type_term or search_term)]
                     if type_term and type_term != search_term:
-                        crawled = fetch_on_demand(db_data, type_term) or crawled
-                    crawled = fetch_etsy_on_demand(db_data, type_term or search_term) or crawled
+                        jobs.append(_IO_POOL.submit(fetch_on_demand, db_data, type_term))
+                    crawled = False
+                    for job in jobs:   # đợi đủ cả ba; một nguồn lỗi không làm hỏng nguồn khác
+                        try:
+                            crawled = bool(job.result()) or crawled
+                        except Exception as exc:  # noqa: BLE001
+                            logger.warning("f42.on_demand_failed: %s: %s", type(exc).__name__, exc)
                     if crawled:
-                        index.invalidate_market()
-                        index.refresh_market(db_data)
+                        # Chỉ gộp các tin vừa cào (nạp lại toàn bộ qua Atlas từng mất 20–50s)
+                        index.merge_market_since(db_data, crawl_started)
                         comp_est = index.estimate(combined_query, dead=dead)
                 # Bỏ tin người bán bỏ chọn và tin AI thấy khác loại rồi tính lại trên phần còn lại
                 judge = ((lambda titles: off_type_titles(parsed.pricing_query, titles))
@@ -407,27 +449,39 @@ class F42Orchestrator:
         detected_brand = comp_est.detected_brand if comp_est else None
 
         # ---------------- Gemini (chỉ nội dung) ----------------
+        hot = _hot_title_keywords(comp_est, combined_query, category_name_in or "", keyword_data, title_input,
+                                  seller_text, banned)
         ai_data: Optional[Dict[str, Any]] = None
         ai_errors: List[str] = []
-        if MarketAIAdvisor.is_gemini_available() and title_input and not req.pricing_only:
+        if use_gemini:
             try:
-                raw = MarketAIAdvisor.call_gemini_analysis(
-                    title=title_input,
-                    category_name=category_name_in or "",
-                    material=material_in,
-                    blank_cost=blank_cost,
-                    extra_attributes=extra_attr,
-                    internal_data_summary=internal_market.get("summary_text", ""),
-                    google_trends_summary=keyword_data.get("summary_text", ""),
-                )
-                if raw:
+                for attempt in range(2):  # mô tả bị lọc hết (nêu công dụng chưa ghi...) thì viết lại 1 lần
+                    raw = MarketAIAdvisor.call_gemini_analysis(
+                        title=title_input,
+                        category_name=category_name_in or "",
+                        material=material_in,
+                        blank_cost=blank_cost,
+                        extra_attributes=extra_attr,
+                        internal_data_summary=internal_market.get("summary_text", ""),
+                        google_trends_summary=keyword_data.get("summary_text", ""),
+                        hot_keywords=hot,
+                        write_description=not req.skip_description,
+                    )
+                    if not raw:
+                        break
                     ai_data, ai_errors = validate_content(
                         raw, seller_text, banned, material_declared=bool(material_in)
                     )
                     if ai_errors:
                         logger.info("f42.content_validation", extra={"errors": ai_errors[:20]})
+                    if req.skip_description or (ai_data.get("description") or {}).get("intro"):
+                        break
+                if ai_data:
                     if len(ai_data.get("titles") or []) < 2:
                         ai_data = None  # quá ít tiêu đề hợp lệ → dùng nội dung dự phòng
+                    else:
+                        ai_data["titles"] = fill_titles(
+                            drop_filler(ai_data["titles"], seller_text), title_input, hot, seller_text, banned)
             except Exception as exc:
                 logger.warning("f42.gemini_failed", extra={"error": str(exc)})
                 ai_data = None
@@ -481,6 +535,12 @@ class F42Orchestrator:
             tag_res = TagResult(items=[], basis="popular_tags_internal", sample_size=0)
         for item in tag_res.items:
             item.source = "vietcraft"
+        # Thẻ trong kho chỉ dùng khi hợp sản phẩm: mọi chữ đều có trong tên/thông tin seller ghi hoặc là từ khóa hot
+        # ("đầm dài" ok; "đầm cúp ngực" bỏ khi seller không ghi "cúp ngực")
+        seller_words = set(_prep(seller_text).split())
+        hot_keys = {_prep(k) for k in hot}
+        tag_res.items = [it for it in tag_res.items
+                         if _prep(normalize_tag(it.tag)) in hot_keys or set(_prep(normalize_tag(it.tag)).split()) <= seller_words]
 
         seen_tags = {_dedup_key(t.tag) for t in tag_res.items}
 
@@ -517,11 +577,13 @@ class F42Orchestrator:
             _add(back, kw, score=0.5, freq=0, source="google_suggest")
         detected_items = [TagItem(tag=t, score=1.0, freq=0, source="detected")
                           for t in (detected_product, effective_material) if t]
-        all_items = detected_items + front + tag_res.items + back
+        hot_items = [TagItem(tag=k, score=1.0, freq=0, source="hot_trend") for k in hot]
+        all_items = detected_items + hot_items + front + tag_res.items + back
 
         # Chỉ giữ thẻ ngắn, đúng sản phẩm seller đăng (bỏ cụm cắt dở, thẻ toàn sàn lạc loại, cụm Google dài)
         kept = curate_tags([it.tag for it in all_items], title_input, product=detected_product,
-                           material=effective_material, brand=pricing_res.detected_brand, banned=banned)
+                           material=effective_material, brand=pricing_res.detected_brand, banned=banned,
+                           max_tags=TAG_SUGGEST_COUNT)
         by_key = {}
         for it in all_items:
             by_key.setdefault(_prep(normalize_tag(it.tag)), it)
@@ -547,6 +609,7 @@ class F42Orchestrator:
                 blank_cost=blank_cost,
                 extra_attributes=extra_attr,
             )
+            sem_res["titles"] = fill_titles(sem_res.get("titles") or [], title_input, hot, seller_text, banned)
             content_res = MarketAIAdvisor.build_content_result(
                 sem_res, title_input=title_input or effective_category_name, source="fallback"
             )

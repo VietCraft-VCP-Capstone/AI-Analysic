@@ -1,7 +1,7 @@
 
 import argparse
 import sys
-from collections import Counter, defaultdict
+from collections import defaultdict
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Dict, List
@@ -169,83 +169,6 @@ def _tag_theo_keyword(db) -> Dict[str, List[str]]:
     for r in db["tag_keyword_map"].find({}, {"_id": 0, "keyword": 1, "tag_id": 1}):
         m[r["keyword"]].append(r["tag_id"])
     return m
-
-
-def _cung_theo_tag(db) -> Dict[str, int]:
-    """Số listing đang bán mang tag đó — phía CUNG của bài toán ngách."""
-    dem = Counter()
-    for l in db["listings"].find({"status": "active"}, {"_id": 0, "tags": 1}):
-        for t in _tach_tag(l.get("tags")):
-            dem[t] += 1
-    return dem
-
-
-def _phan_vi_xep_hang(gia_tri: Dict[str, float]) -> Dict[str, float]:
-    """Đổi giá trị thô thành phân vị 0–100 trong cùng tập. So cầu với cung thì
-    phải đưa về cùng thang: lượt tìm Google và số listing không cùng đơn vị."""
-    if not gia_tri:
-        return {}
-    sap = sorted(gia_tri.values())
-    n = len(sap)
-    return {k: round(sum(1 for x in sap if x <= v) / n * 100, 1) for k, v in gia_tri.items()}
-
-
-# ---------------------------------------------------------------------------
-# niche_score — ngách nhiều người tìm mà ít người bán. Nền của F39
-# ---------------------------------------------------------------------------
-
-def build_niche_score(db) -> List[Dict[str, Any]]:
-    dbt = _db_trends()
-    chuoi = _chuoi_tuan(dbt)
-    tag_map = _tag_theo_keyword(db)
-    cung = _cung_theo_tag(db)
-    den = _hom_nay(db)
-
-    # Cầu = trung bình 12 tuần gần nhất. Lấy trung bình chứ không lấy điểm cuối:
-    # một tuần lễ Tết có thể vọt gấp 5 lần và làm ngách đó trông như cơ hội quanh năm.
-    cau_tho, xu_huong, tia = {}, {}, {}
-    for kw, diem in chuoi.items():
-        if len(diem) < 16:
-            continue
-        gan = [v for _, v in diem[-12:]]
-        truoc = [v for _, v in diem[-24:-12]] or gan
-        cau_tho[kw] = sum(gan) / len(gan)
-        tb_truoc = sum(truoc) / len(truoc)
-        tang = (cau_tho[kw] - tb_truoc) / tb_truoc * 100 if tb_truoc else 0.0
-        xu_huong[kw] = ("rising" if tang > 10 else "falling" if tang < -10 else "flat", round(tang, 1))
-        tia[kw] = [round(v, 1) for _, v in diem[-7:]]
-
-    cau_pct = _phan_vi_xep_hang(cau_tho)
-    cung_tho = {kw: sum(cung.get(t, 0) for t in tag_map.get(kw, [])) for kw in cau_tho}
-    cung_pct = _phan_vi_xep_hang(cung_tho)
-
-    ban_ghi = []
-    for kw in cau_tho:
-        tags = tag_map.get(kw, [])
-        gap = round(cau_pct[kw] - cung_pct[kw], 1)
-        huong, tang = xu_huong[kw]
-        ban_ghi.append({
-            "keyword": kw,
-            "date": den,
-            "tag_id": tags[0] if tags else None,
-            "tag_ids": tags,
-            "demand_pct": cau_pct[kw],
-            "supply_pct": cung_pct[kw],
-            "gap_score": gap,
-            "n_listings": cung_tho[kw],
-            "demand_index": round(cau_tho[kw], 2),
-            "trend": huong,
-            "growth_pct": tang,
-            "sparkline_7d": tia[kw],
-            "quadrant": ("opportunity" if cau_pct[kw] >= 50 and cung_pct[kw] < 50 else
-                         "crowded" if cau_pct[kw] >= 50 else
-                         "niche_quiet" if cung_pct[kw] < 50 else "oversupplied"),
-        })
-
-    ban_ghi.sort(key=lambda r: -r["gap_score"])
-    for i, r in enumerate(ban_ghi, 1):
-        r["rank"] = i
-    return ban_ghi
 
 
 # ---------------------------------------------------------------------------
@@ -557,7 +480,6 @@ JOBS = {
     "mart_listing_quality": build_mart_listing_quality,
     "listing_health": build_listing_health,
     "anomaly_event": build_anomaly_event,
-    "niche_score": build_niche_score,
     "seasonal_profile": build_seasonal_profile,
 }
 
