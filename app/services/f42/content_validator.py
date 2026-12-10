@@ -52,8 +52,13 @@ def find_violations(text: str, seller_text: str, banned: Iterable[str], cfg=conf
     return errors
 
 
-def _title_style_errors(title: str) -> List[str]:
-    errs = []
+# Cụm quảng cáo không mô tả sản phẩm: bỏ tiêu đề chứa chúng trừ khi seller tự viết
+_TITLE_PROMO = ("giá rẻ", "giá sốc", "bán chạy", "hot trend", "hot", "chất lượng cao", "cao cấp", "hoàn hảo", "xu hướng")
+
+
+def _title_style_errors(title: str, seller_text: str = "") -> List[str]:
+    errs = [f"title_promo:{p}" for p in _TITLE_PROMO
+            if contains_phrase_boundary(title, p) and not contains_phrase_lenient(seller_text, p)]
     letters = [c for c in title if c.isalpha()]
     if letters and sum(c.isupper() for c in letters) / len(letters) > 0.8:
         errs.append("title_style:all_caps")
@@ -90,7 +95,7 @@ def validate_content(
         t = normalize_nfc(t).strip()
         # Bỏ tiền tố kiểu "Tiêu đề 1:" mà model đôi khi chép lại từ ví dụ
         t = re.sub(r"^(tiêu đề\s*\d+\s*[:\-–]\s*)", "", t, flags=re.I)
-        errs = find_violations(t, seller_text, banned, cfg) + _title_style_errors(t)
+        errs = find_violations(t, seller_text, banned, cfg) + _title_style_errors(t, seller_text)
         key = t.lower()
         if key in seen:
             errs.append("duplicate_titles")
@@ -106,7 +111,9 @@ def validate_content(
     intro_errs = find_violations(intro, seller_text, banned, cfg)
     if intro_errs:
         errors.extend(f"intro:{e}" for e in intro_errs)
-        desc["intro"] = ""
+        # Chỉ bỏ câu vi phạm, giữ phần còn lại để mô tả không bị trống
+        sents = re.split(r"(?<=[.!?])s+", intro)
+        desc["intro"] = " ".join(s for s in sents if not find_violations(s, seller_text, banned, cfg))
 
     kept_highlights = []
     for h in desc.get("highlights") or []:
@@ -115,7 +122,7 @@ def validate_content(
             errors.extend(f"highlight:{e}" for e in h_errs)
         else:
             kept_highlights.append(str(h))
-    desc["highlights"] = kept_highlights[:5]
+    desc["highlights"] = kept_highlights[:6]
 
     kept_specs = []
     for s in desc.get("specs") or []:
@@ -132,6 +139,11 @@ def validate_content(
     if usage and (not material_declared or find_violations(str(usage), seller_text, banned, cfg)):
         errors.append("care_guide_without_material" if not material_declared else "care_guide:unsupported")
         desc["usage_guide"] = None
+    for k in ("styling_tips", "order_notes"):
+        v = desc.get(k)
+        if v and find_violations(str(v), seller_text, banned, cfg):
+            errors.append(f"{k}:unsupported")
+            desc[k] = None
     if desc.get("warranty_policy"):
         desc["warranty_policy"] = None  # cam kết bảo hành/đổi trả chỉ seller được tự viết
 

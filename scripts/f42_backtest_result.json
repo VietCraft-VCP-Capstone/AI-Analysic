@@ -1,0 +1,45 @@
+{
+  "sampled": 1500,
+  "answered": 939,
+  "coverage_pct": 62.6,
+  "overall": {
+    "n": 939,
+    "mape": 54.0,
+    "median_ape": 23.7,
+    "within_20pct": 46.2
+  },
+  "baseline_same_rows": {
+    "n": 939,
+    "mape": 156.6,
+    "median_ape": 64.7,
+    "within_20pct": 14.3
+  },
+  "model_same_rows": {
+    "n": 939,
+    "mape": 54.0,
+    "median_ape": 23.7,
+    "within_20pct": 46.2
+  },
+  "in_p25_p75_pct": 47.2,
+  "below_p90_pct": 83.3,
+  "by_confidence": {
+    "high": {
+      "n": 154,
+      "mape": 35.8,
+      "median_ape": 13.1,
+      "within_20pct": 61.0
+    },
+    "medium": {
+      "n": 271,
+      "mape": 49.2,
+      "median_ape": 21.6,
+      "within_20pct": 49.1
+    },
+    "low": {
+      "n": 514,
+      "mape": 62.1,
+      "median_ape": 28.6,
+      "within_20pct": 40.3
+    }
+  }
+}

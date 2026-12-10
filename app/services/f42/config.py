@@ -48,7 +48,7 @@ RISKY_CLAIMS: List[str] = [
     "fda", "iso", "nhập khẩu", "bảo hành", "hoàn tiền", "tốt nhất", "số 1", "rẻ nhất",
     "duy nhất", "cam kết 100%", "điều trị", "trị mụn", "trị nám", "chữa bệnh", "chữa trị",
     "giảm cân", "chống lão hóa", "authentic", "hàng hiệu", "100% hình ảnh thực tế", "đổi trả",
-    "miễn phí vận chuyển", "kiểm định chất lượng"
+    "miễn phí vận chuyển", "kiểm định chất lượng", "an toàn", "chất lượng đảm bảo", "đảm bảo chất lượng", "giảm căng thẳng", "cháy lâu", "cháy đều"
 ]
 
 # Sản phẩm đang bán công khai trên sàn — trùng với điều kiện PUBLIC của BE (ProductsService.suggest).
