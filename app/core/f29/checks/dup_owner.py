@@ -10,18 +10,10 @@ def _oid(v):
         return None
 
 
-def owners(live_db, matches: list[dict]) -> dict | None:
-    try:
-        return _owners(live_db, matches)
-    except Exception as e:
-        print(f"[f29_dup_owner] {type(e).__name__}: {e}", flush=True)
-        return None
-
-
-def _owners(live_db, matches: list[dict]) -> dict:
+def owners(live_db, matches: list[dict]) -> dict:
     pids = list({o for o in (_oid(m.get("product_id")) for m in matches) if o})
     if not pids:
-        return None
+        return {}
     found = list(live_db["products"].find({**LOC_SP_THAT, "_id": {"$in": pids}}, {"title": 1, "shop_id": 1}))
     sids = list({p["shop_id"] for p in found if p.get("shop_id")})
     names = {str(s["_id"]): s.get("shop_name") or "" for s in live_db["shops"].find({"_id": {"$in": sids}}, {"shop_name": 1})}

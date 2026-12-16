@@ -81,7 +81,7 @@ Lấy từ `HYBRID_AI_MVP_DATA_CONTRACT.md`:
 | Loại | Nguồn | Ghi chú |
 |---|---|---|
 | Cửa hàng · catalog · giá | live `vietcraft` | |
-| Phễu live | `vietcraft.product_events` + `product_daily_metrics` | **chưa deploy** → trả `insufficient_data` |
+| Phễu live | `vietcraft.product_events` + `orders` | F28 đọc thẳng hai bảng này lúc gọi (`_live_listing.conversion_live`); bảng `product_daily_metrics` vẫn chưa có (mục 2) |
 | Phễu demo | `vietcraft-seed.listing_daily` | `mode: seed_demo`, **không bao giờ** là live |
 | Xu hướng · mùa vụ | `data-collection.trend_interest` | dữ liệu THẬT |
 | Đối thủ | chỉ catalog live | không có snapshot thì **không được phát biểu về hiệu suất** |
@@ -122,6 +122,11 @@ Mọi endpoint là `GET` và **chỉ đọc mart đã tính sẵn** — không t
 SRS đặt hạn `AI service timeout > 5s` là lỗi (MSG132), nên mục tiêu **p95 < 500ms**.
 Endpoint nào cần tính toán là thiết kế sai, đẩy về job chạy đêm.
 
+> **Ngoại lệ có chủ đích: F28 và F29.** Hai endpoint này tính lúc gọi. F28 đọc sự kiện
+> 30 ngày rồi chẩn đoán; F29 dùng kết quả đã lưu, chưa có thì chấm ngay. Lần gọi đầu có
+> thể chậm, nên BE đặt `timeoutMs: 45_000` (45 s) cho `/listings/:id/health`,
+> `/listings/:id/conversion` và `/listings/:id/health/whatif`.
+
 ### Nguồn lúc CHẠY THẬT chỉ là MongoDB
 
 Mọi endpoint đọc từ MongoDB. **CSV và file xuất ra không bao giờ là đầu vào lúc chạy.**
@@ -134,7 +139,7 @@ Mọi endpoint đọc từ MongoDB. **CSV và file xuất ra không bao giờ l�
 ## 2. Hợp đồng bảng rollup live — `product_daily_metrics`
 
 > Gộp từ `LIVE_ANALYTICS_IDENTITY_CONTRACT.md` ngày 21/09.
-> Bảng này **chưa tồn tại** — event tracking trên sàn thật chưa deploy. Nhưng khi
+> Bảng này **chưa tồn tại**; F28 hiện đọc thẳng `product_events` (sự kiện mô phỏng, `mode: seed_demo`). Nhưng khi
 > dựng thì phải theo đúng hợp đồng dưới, nếu không mọi tính năng cấp live đều lệch.
 
 ### Trường bắt buộc
@@ -232,34 +237,39 @@ Dưới đây chỉ ghi phần `data`. Khối `meta` mặc định như mục 1.
 Listing dưới 7 ngày → `status: insufficient_data`, **không vẽ trend badge**.
 
 ### F28 · `GET /api/analytics/listings/{id}/conversion`
+Shop thật: tính lúc gọi, cửa sổ 30 ngày. Quy tắc chi tiết ở `docs/HEALTH_SPEC.md` mục 5.
 ```json
-{"listing_id":"lst_000123",
+{"mode":"seed_demo","listing_id":"<product_id>","title":"...","category_id":"...",
+ "window":{"from":"2026-11-17","to":"2026-12-16"},
  "funnel":{"views":1204,"carts":86,"orders":35},
- "view_to_cart_pct":7.14,"cart_to_order_pct":40.7,"view_to_order_pct":2.91,
- "category_avg_pct":2.64,"cr_index":1.10,
- "weakest_step":"view_to_cart",
- "tips":[{"issue":"Chỉ 7,1% người xem thêm vào giỏ, danh mục là 9,8%",
-          "action":"Ảnh đầu tiên nên chụp sản phẩm đang được dùng thật"}]}
+ "view_to_cart_pct":7.14,"cart_to_order_pct":40.7,"view_to_order_pct":2.91,"weakest_step":"view_to_cart",
+ "market":{"state":"normal","rate":0.029,"rate_low":0.022,"rate_high":0.038,"min_views":150,
+           "category":{"v2o":0.026,"v2c":0.09,"c2o":0.3},"peers":42,
+           "scope_level":"category","scope_label":"danh mục Áo thun","opportunity":false},
+ "diagnosis":{"state":"normal","headline":"...","cause":"none","not_bad_signal":true,
+              "actions":[{"title":"...","why":"...","field":"images","source":"f29","gain_points":2.5}],
+              "peer_diffs":[],"strengths":["Giá"],
+              "verdict":{"tone":"neutral","title":"...","advice":"...","listing_ok":true}},
+ "tips":[{"issue":"...","action":"...","basis":"so với 42 sản phẩm trong danh mục Áo thun"}]}
 ```
-`BR-179` **chỉ hiện `tips` khi CR thấp hơn trung bình danh mục ≥ 20%**. Không thì mảng rỗng.
+Dưới ngưỡng lượt xem (trừ `strong`): `meta.status = insufficient_data`, `reason` nêu số lượt xem
+còn thiếu, và `data` vẫn có đủ payload trên để FE hiện chẩn đoán trong lúc chờ.
 
 ### F29 · `GET /api/analytics/listings/{id}/health`
+Trả kết quả đã lưu; chưa có thì chấm ngay. Quy tắc chi tiết ở `docs/HEALTH_SPEC.md`.
 ```json
-{"listing_id":"lst_000123","health_score":73.4,"band":"cần cải thiện",
- "conversion_rate":0.0291,"category_avg_cr":0.0264,"cr_index":1.10,
- "rating_shrunk":4.31,"n_reviews":12,
- "breakdown":{"conversion":{"score":55,"weight":0.30},
-              "rating":{"score":86,"weight":0.25},
-              "content":{"score":70,"weight":0.20},
-              "stock":{"score":90,"weight":0.15},
-              "freshness":{"score":40,"weight":0.10}},
- "todo":[{"priority":1,"action":"Thêm ảnh: hiện có 2, trung vị danh mục là 5",
-          "expected_gain":"+8 điểm"}],
- "status":"ok"}
+{"score":73.4,"status":"needs_improvement","coverage":{"evaluated":5,"total":5},
+ "factors":[{"key":"image","state":"scored","weight":14.5,"sub_score":60,"points":8.7,"evidence":{}}],
+ "blockers":[],
+ "recommendations":[{"id":"...","kind":"image","title":"...","why":"...","action":"...","field":"images",
+                     "effort":1,"gain_points":2.1,"method":"rule","evidence":{},"primary":true}],
+ "todos":[{"type":"todo","field":"images","message":"...","impact":2.1}],
+ "warnings":[],"computed_at":"2026-12-16T01:00:00Z","model_version":"health-5.0","feedback":[]}
 ```
-`BR-182` dải màu: **≥ 80 `tốt` (xanh) · 50–79 `cần cải thiện` (vàng) · < 50 `kém` (đỏ)**.
-Trọng số phải **cộng đúng 1.0** — cổng ra kiểm.
-Listing chưa có đánh giá → `rating_shrunk: null`, **không mặc định 4.0 sao**.
+`status`: `good` (≥ 80) · `needs_improvement` (50–79) · `poor` (< 50).
+
+`POST /api/analytics/listings/{id}/health/whatif` nhận `images_add`, `words_add`, `tags_fill`,
+`add_size`, `add_material`, `fix_not_title`; trả `score`, `status`, `delta`, `factors`. Sai đầu vào → `400 invalid_param`.
 
 ### F30 · `GET /api/notifications/alerts`
 BE phơi cùng một handler ở `/api/notifications/alerts` (SRS) và `/api/seller/analytics/alerts` (FE insights).

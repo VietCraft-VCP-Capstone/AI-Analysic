@@ -1,0 +1,20 @@
+{
+  "types": {
+    "ao_thun": "áo thun", "ao_so_mi_kieu": "áo sơ mi, áo kiểu", "ao_khoac_vest": "áo khoác, vest",
+    "sweater_hoodie": "áo len, hoodie", "dam_vay": "đầm, váy", "quan": "quần", "set_do": "bộ đồ",
+    "do_lot_boi": "đồ lót, đồ bơi", "do_ngu_do_bo": "đồ ngủ, đồ bộ", "ao_dai": "áo dài",
+    "giay_the_thao": "giày thể thao", "giay_cao_got": "giày cao gót", "giay_tay_luoi": "giày tây, giày lười",
+    "sandal_dep": "sandal, dép", "boot": "bốt", "phu_kien_thoi_trang": "phụ kiện thời trang", "tui": "túi",
+    "trang_suc": "trang sức", "that_lung": "thắt lưng", "ly_tach": "ly, tách", "tranh_anh": "tranh ảnh",
+    "trang_tri": "đồ trang trí", "hop_qua": "hộp quà", "vai_soi": "vải, sợi", "laptop": "laptop",
+    "dien_thoai": "điện thoại", "phu_kien_dien_thoai": "phụ kiện điện thoại",
+    "dien_tu": "đồ điện tử", "giay_dep": "giày dép", "nha_cua_qua": "đồ nhà cửa, quà tặng",
+    "thoi_trang": "thời trang", "tui_phu_kien": "túi, phụ kiện"
+  },
+  "materials": {
+    "cotton": "cotton", "polyester": "polyester", "da_that": "da thật", "da_tong_hop": "da tổng hợp",
+    "canvas": "canvas", "ni_len": "len, nỉ", "lua_satin": "lụa, satin", "jean": "jean", "kaki": "kaki",
+    "nylon_du": "vải dù, nylon", "go_tre": "gỗ, tre, mây", "kim_loai": "kim loại", "nhua": "nhựa",
+    "gom_su": "gốm sứ", "khac": "chất liệu khác"
+  }
+}

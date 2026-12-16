@@ -9,6 +9,7 @@ from app.core.f29.constants import MODEL_VERSION
 from app.core.f29.constants import desc_words, review_score
 from app.core.f29.score.price import category_of, product_group
 from app.core.f29.score.scoring import allowed_tags, to_float
+from app.core.f29.score.text_rules import has_material
 
 
 GOOD_STARS = 4
@@ -138,10 +139,22 @@ def stored_useful(ids: List[Any]) -> Dict[Any, int]:
     return out
 
 
+def _text(product: Dict[str, Any]) -> str:
+    raw = product.get("description")
+    return raw.strip() if isinstance(raw, str) else ""
+
+
+def _share(flags: Dict[Any, bool], peers: List[Dict[str, Any]]) -> float:
+    return sum(flags.get(p["_id"], False) for p in peers) * 100 / len(peers) if peers else 0.0
+
+
 def _catalog_stats(live_db) -> Dict[str, Any]:
     def build():
-        ids = [p["_id"] for p in factors.catalog(live_db)]
-        return {"counts": counts_by_product(live_db, ids), "useful": stored_useful(ids)}
+        products = factors.catalog(live_db)
+        ids = [p["_id"] for p in products]
+        return {"counts": counts_by_product(live_db, ids), "useful": stored_useful(ids),
+                "size": {p["_id"]: factors.has_size(p, _text(p)) for p in products},
+                "material": {p["_id"]: has_material(p) for p in products}}
     return search_cache.per_db(live_db, "f29_catalog_stats", build)
 
 
@@ -158,4 +171,5 @@ def peer_values(live_db, product: Dict[str, Any], banned: FrozenSet, p0: float, 
         "description": [desc_words(p.get("description")) for p in peers],
         "tags": [len(allowed_tags(p, banned)) for p in peers],
         "review": [review_score(g, n, p0, m) for g, n in counts.values() if n],
+        "size_share": _share(stats["size"], peers), "material_share": _share(stats["material"], peers),
     }
