@@ -45,7 +45,16 @@ def _luot_xem(shop_id: str) -> List[str]:
     except Exception:
         return []
     tu = datetime.now(timezone.utc) - timedelta(days=400)
-    return [n for n in (ngay_vn(e.get("created_at")) for e in su_kien(ids, tu) if e["event_type"] == "view") if n]
+    try:
+        # Đếm theo ngày (giờ VN) ngay trên MongoDB: trả ~400 dòng thay vì tải từng sự kiện qua Atlas (chậm)
+        rows = db_live()["product_events"].aggregate([
+            {"$match": {"product_id": {"$in": ids}, "created_at": {"$gte": tu, "$type": "date"}, "event_type": "view"}},
+            {"$group": {"_id": {"$dateToString": {"format": "%Y-%m-%d", "date": "$created_at", "timezone": "+07:00"}},
+                        "n": {"$sum": 1}}},
+        ])
+        return [r["_id"] for r in rows if r.get("_id") for _ in range(int(r["n"]))]
+    except Exception:  # noqa: BLE001 — giữ đường cũ nếu aggregate lỗi
+        return [n for n in (ngay_vn(e.get("created_at")) for e in su_kien(ids, tu) if e["event_type"] == "view") if n]
 
 
 def overview_live(shop_id: str, so_ngay: int, time_range: str, to_date: Optional[str] = None):

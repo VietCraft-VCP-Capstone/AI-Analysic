@@ -1,3 +1,4 @@
+import os
 import re
 import unicodedata
 from pathlib import Path
@@ -10,9 +11,9 @@ from app.core.f29.score.text_rules import materials_of
 from scripts.f29.eval_kit import group_split
 
 ROOT = Path(__file__).resolve().parents[5]
-DATA = ROOT / "agent-skills/ai-data-train-prod/data-li/clean/tiki23.parquet"
+DATA = Path(os.environ.get("LI_DATA_DIR") or ROOT / "agent-skills/ai-data-train-prod/data-li") / "clean/tiki23.parquet"
 NONE = "none"
-MERGE = {"jean": "khac"}
+MERGE = {"jean": "khac", "gom_su": "khac"}
 FORMS = sorted({f for syns in MATERIALS.values() for s in syns for f in (s.lower(), strip_accents(s.lower()))},
                key=len, reverse=True)
 SYN_RE = re.compile(r"(?<!\w)(?:" + "|".join(map(re.escape, FORMS)) + r")(?!\w)", re.IGNORECASE)

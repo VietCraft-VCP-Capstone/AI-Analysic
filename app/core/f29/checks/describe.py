@@ -9,7 +9,9 @@ from app.core.f29.score import text_rules
 from app.core.f29.checks import category as cat, make_check
 from app.core.f29.paths import MODELS
 from app.core.f29.checks.category import category_checks, category_name
-from app.core.f29.score.text_rules import find_materials, material_line, sentences
+from app.core.f29.score.text_rules import LABEL_WORDS, material_line, sentences
+from app.core.f29.shared.lexicon import compatible, materials
+from app.core.f29.shared.normalize import fold
 
 
 B2_DIR = MODELS / "b2_material" / "v1"
@@ -17,7 +19,7 @@ NO_MATERIAL_GROUPS = {"dien_tu"}
 SOURCES = ("title", "description", "materials")
 CONFLICT_ID = "description_material:conflict"
 MISSING_ID = "description_material:missing"
-CONFLICT_ACTION = "Tên, mô tả và ô Chất liệu đang nêu chất liệu khác nhau. Chỉ giữ một chất liệu đúng."
+SOURCE_NAME = {"title": "tên", "description": "mô tả", "materials": "ô Chất liệu"}
 MISSING_ACTION = "Ghi rõ chất liệu trong tên hoặc mô tả."
 OK_ACTION = "Chất liệu khớp nhau."
 
@@ -49,26 +51,38 @@ def _applies(category) -> bool:
     return cat.PARENT.get(cat.vc_type(category)) not in NO_MATERIAL_GROUPS
 
 
+def _material_sentences(text: str) -> str:
+    value = material_line(text)[0]
+    labelled = [s for s in sentences(text) if any(w in fold(s) for w in LABEL_WORDS)]
+    return " . ".join(p for p in [value, *labelled] if p)
+
+
 def _sources(product: dict) -> dict[str, str]:
     mats = product.get("materials")
     mats = [mats] if isinstance(mats, str) else mats if isinstance(mats, list) else []
-    texts = {"title": product.get("title"), "description": product.get("description"),
+    desc = product.get("description")
+    texts = {"title": product.get("title"), "description": _material_sentences(desc) if isinstance(desc, str) else None,
              "materials": ", ".join(m for m in mats if isinstance(m, str))}
     return {k: v for k, v in texts.items() if isinstance(v, str) and v.strip()}
 
 
-def _sentence(text: str, classes: set[str]) -> str:
-    return next((s for s in sentences(text) if set(find_materials(s)) & classes), text)
+def _sentence(text: str, terms: list[str]) -> str:
+    return next((s for s in sentences(text) if set(materials(s)) & set(terms)), text)
 
 
 def _conflict(product: dict) -> dict | None:
     src = _sources(product)
-    found = {k: set(find_materials(src[k])) for k in SOURCES if k in src}
+    found = {k: materials(src[k]) for k in SOURCES if k in src}
     for a, b in combinations([k for k in SOURCES if found.get(k)], 2):
-        if not found[a] & found[b]:
+        if not compatible(found[a], found[b]):
             return {"sources": [a, b], "classes": [sorted(found[a]), sorted(found[b])],
                     "sentence": _sentence(src[b], found[b])}
     return None
+
+
+def _conflict_action(conflict: dict) -> str:
+    a, b = (SOURCE_NAME[s] for s in conflict["sources"])
+    return f"{a[0].upper()}{a[1:]} và {b} đang nêu chất liệu khác nhau. Chỉ giữ một chất liệu đúng."
 
 
 def _missing_check(product: dict) -> dict:
@@ -88,7 +102,7 @@ def material_checks(product: dict) -> list[dict]:
         return []
     conflict = _conflict(product)
     checks = [make_check(CONFLICT_ID, "description", "warn" if conflict else "pass",
-                         conflict or {}, CONFLICT_ACTION if conflict else OK_ACTION)]
+                         conflict or {}, _conflict_action(conflict) if conflict else OK_ACTION)]
     return [*checks, _missing_check(product)]
 
 

@@ -152,6 +152,37 @@ def seasonal(
     campaignId: Optional[str] = None,
     keyword: Optional[str] = None,
 ):
+    # Cache theo dấu vân tay dữ liệu shop: shop đổi sản phẩm/đơn/tag thì tính lại ngay (xem app/core/response_cache.py)
+    from app.core.response_cache import cached_response
+
+    params = {"categoryId": categoryId, "category_slug": category_slug, "campaign_id": campaign_id,
+              "campaignId": campaignId, "keyword": keyword}
+    body = cached_response("seasonal", shop_id, params, _seasonal_compute)
+    _prefetch_other_campaigns(shop_id, params, body)
+    return body
+
+
+def _prefetch_other_campaigns(shop_id: str, params: Dict[str, Any], body: Any) -> None:
+    """Seller hay bấm sang dịp khác: tính sẵn ở nền các dịp còn lại để lần bấm sau trả ngay."""
+    try:
+        from app.core.response_cache import prefetch
+
+        data = (body or {}).get("data") or {}
+        current = (data.get("active_campaign") or {}).get("id")
+        ids = [c.get("id") for c in (data.get("all_campaigns") or []) if c.get("id") and c.get("id") != current]
+        prefetch("seasonal", shop_id, [{**params, "campaign_id": cid, "campaignId": None} for cid in ids[:25]])
+    except Exception as exc:  # noqa: BLE001
+        log.warning("seasonal: không xếp được lịch tính sẵn: %s", type(exc).__name__)
+
+
+def _seasonal_compute(
+    shop_id: str,
+    categoryId: Optional[str] = None,
+    category_slug: Optional[str] = None,
+    campaign_id: Optional[str] = None,
+    campaignId: Optional[str] = None,
+    keyword: Optional[str] = None,
+):
     # 1. Xác định ngày hiện tại (giờ VN), ngành hàng shop và danh sách đối thủ tham chiếu
     hom_nay = datetime.now(TZ_VN).date()
     seller_category = _detect_shop_category(shop_id, category_slug or categoryId)
@@ -408,3 +439,9 @@ def seasonal(
         },
         meta,
     )
+
+
+# Cho luồng nền của response_cache làm mới trước các tổ hợp shop/tham số vừa xem (kể cả sau khi khởi động lại)
+from app.core.response_cache import register as _register_response_cache  # noqa: E402
+
+_register_response_cache("seasonal", _seasonal_compute)

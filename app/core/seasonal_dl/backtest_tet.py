@@ -15,7 +15,7 @@ import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))  # chạy: python -m app.core.seasonal_dl.backtest_tet
 from app.core.calendar_vn import get_tet_date  # noqa: E402
-from app.core.listing_intel.trend_store import weekly_series  # noqa: E402
+from app.core.trends.trend_store import weekly_series  # noqa: E402
 from app.models.seasonal_forecast import seasonal_naive, tet_aware_forecast  # noqa: E402
 
 ALL = weekly_series()

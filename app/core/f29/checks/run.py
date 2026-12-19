@@ -15,7 +15,8 @@ from app.core.f29.score import image_check
 from app.core.f29 import constants
 from app.core.f29.score import factors
 from app.core.f29.score.price import product_group
-from app.core.f29.checks import describe, dup_owner, duplicates, image_match, make_check, print_check
+from app.core.f29.score.scoring import is_active
+from app.core.f29.checks import describe, dup_owner, duplicates, image_cache, image_match, make_check, print_check
 from app.core.f29.checks.duplicates import fingerprint
 from app.core.f29.paths import F29
 from app.core.f29.shared import embedder, image_fetch, image_load, vision
@@ -62,17 +63,26 @@ def embed(img):
         return None
 
 
-def _task(url: str, with_vec: bool):
+def _task(url: str, with_vec: bool, version: str):
     img = rgba(url)
-    return img, (embed(img) if with_vec else None)
+    if img is None or not with_vec:
+        return img, None
+    vec = embed(img)
+    item = image_cache.Cached(fingerprint(img), vision.quality(vision.flatten(img)))
+    image_cache.put(url, version, item, vec)
+    return item, vec
 
 
 def fetch_all(urls: list[str], budget: float, vec_urls: frozenset = frozenset()) -> dict:
+    version = stamp()
+    hits = image_cache.get_many([u for u in urls if u in vec_urls], version, embedder.available())
+    todo = [u for u in urls if u not in hits]
     pool = ThreadPoolExecutor(max_workers=THREADS)
-    futures = {u: pool.submit(_task, u, u in vec_urls) for u in urls}
+    futures = {u: pool.submit(_task, u, u in vec_urls, version) for u in todo}
     wait(list(futures.values()), timeout=budget)
     pool.shutdown(wait=False, cancel_futures=True)
-    return {u: f.result() if f.done() and not f.cancelled() else (None, None) for u, f in futures.items()}
+    fetched = {u: f.result() if f.done() and not f.cancelled() else (None, None) for u, f in futures.items()}
+    return {u: hits.get(u) or fetched[u] for u in urls}
 
 
 def txt(title: str | None):
@@ -122,7 +132,7 @@ def _image(row: dict, checks: list[dict]) -> dict:
     images = [_verdict(img, i, checks, i in hit) for i, img in enumerate(ev["images"])]
     analysis = {"state": "scored", "useful": max(0, ev["useful"] - len(hit)), "unanalyzed": ev["unanalyzed"],
                 "images": images, "method": "ml_unvalidated" if ev["siglip"] else "heuristic"}
-    return factors.image_row(analysis, ev["median"], ev["in_category"])
+    return factors.image_row(analysis, ev["median"], ev["level"])
 
 
 def apply(rows: list[dict], checks: list[dict]) -> list[dict]:
@@ -178,7 +188,8 @@ def _print(product: dict, designs: dict, imgs: dict) -> list[dict]:
     blank = None
     if product.get("blank_id"):
         blank = client_dung_chung()["printing"]["blanks"].find_one({"_id": ObjectId(product["blank_id"])})
-    return print_check.check_product(product, designs, blank, imgs.get)
+    raw = lambda u: rgba(u) if isinstance(imgs.get(u), image_cache.Cached) else imgs.get(u)
+    return print_check.check_product(product, designs, blank, raw)
 
 
 def _mean(vecs: list) -> np.ndarray | None:
@@ -208,7 +219,7 @@ def _checks(product: dict, variants: list, live_db, image_urls: list[str], image
     loaded = {**preloaded, **(fetch_all(want, image_budget, frozenset(image_urls)) if want else {})}
     imgs = {u: p[0] for u, p in loaded.items()}
     vecs = [loaded.get(u, (None, None))[1] for u in image_urls]
-    colors = [v["color"] for v in variants if v.get("is_active") and v.get("color")]
+    colors = [v["color"] for v in variants if is_active(v) and v.get("color")]
     title_vec = txt(product.get("title"))
     group = product_group(product)
     checks = [

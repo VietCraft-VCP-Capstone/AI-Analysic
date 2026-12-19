@@ -29,16 +29,16 @@
     "phu_kien_dien_thoai": {"parent": "dien_tu", "prompts_vi": ["ảnh sản phẩm phụ kiện điện thoại", "ốp lưng, cáp sạc"], "prompts_en": ["a product photo of a phone case", "a phone charger cable"]}
   },
   "vc_category": {
-    "Trang trí": "trang_tri", "Nhà cửa": "trang_tri", "Ly tách": "ly_tach", "Hộp quà": "hop_qua",
-    "Tranh ảnh": "tranh_anh", "Vải len": "vai_soi", "Phụ kiện": "phu_kien_thoi_trang",
+    "Trang trí": ["trang_tri", "tranh_anh"], "Nhà cửa": ["trang_tri", "ly_tach", "tranh_anh"], "Ly tách": "ly_tach", "Hộp quà": "hop_qua",
+    "Tranh ảnh": "tranh_anh", "Vải len": "vai_soi", "Phụ kiện": ["phu_kien_thoi_trang", "trang_suc", "tui", "phu_kien_dien_thoai"],
     "Trang sức": "trang_suc", "Túi": "tui", "Thắt Lưng": "that_lung", "Váy Đầm": "dam_vay",
-    "Áo thun": "ao_thun", "Quần dài": "quan", "quần": "quan", "Áo khoác": "ao_khoac_vest",
+    "Áo thun": "ao_thun", "Áo polo": ["ao_thun", "ao_so_mi_kieu"], "Quần dài": "quan", "quần": "quan", "Áo khoác": "ao_khoac_vest",
     "Jacket": "ao_khoac_vest", "Áo Lông": "ao_khoac_vest", "Áo da": "ao_khoac_vest",
     "Sweater": "sweater_hoodie", "Áo kiểu": "ao_so_mi_kieu", "Set áo váy": "set_do",
-    "Set Áo Quần": "set_do", "Áo quần bóng đá": "set_do", "Áo dài": "ao_dai", "Đồ bộ": "do_ngu_do_bo",
+    "Set Áo Quần": "set_do", "Áo quần bóng đá": ["set_do", "ao_thun", "quan"], "Áo dài": "ao_dai", "Đồ bộ": ["do_ngu_do_bo", "set_do"],
     "Đồ ngủ": "do_ngu_do_bo", "Giày dép": "giay_dep", "Giày cao gót": "giay_cao_got",
     "Sneaker": "giay_the_thao", "Điện Thoại": "dien_thoai", "phụ kiện điện thoại": "phu_kien_dien_thoai",
-    "Laptop": "laptop", "Leather": null, "lá cây": null, "20/11": null
+    "Laptop": "laptop", "Leather": ["tui", "that_lung", "giay_dep", "ao_khoac_vest", "phu_kien_thoi_trang"], "lá cây": null, "20/11": null
   },
   "tikifashion": {
     "dam_nu": "dam_vay", "chan_vay_nu": "dam_vay", "ao_thun_nam": "ao_thun", "ao_thun_nu": "ao_thun",

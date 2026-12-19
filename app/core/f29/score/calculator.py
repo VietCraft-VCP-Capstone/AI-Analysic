@@ -22,13 +22,26 @@ from app.core.f29.checks import run as checks_run
 from app.core.f29.constants import BLOCKING_FIELDS, MODEL_VERSION
 from app.core.f29.score.peers import peer_values
 from app.core.f29.score.factors import price_reasons
-from app.core.f29.score.price import category_of, product_price
+from app.core.f29.score.price import category_of, product_price, shown_category
 from app.core.f29.score.recommend import build_warnings, todos_of, warnings_of
 from app.core.f29.shared import embedder, image_fetch
 from app.core.f29.shared.embedder import MODEL_ID as SIGLIP_ID
 
 VN_TZ = ZoneInfo("Asia/Ho_Chi_Minh")
 SEARCH_DAYS = 30
+
+
+SNAPSHOTS = "listing_health_snapshots"
+SNAPSHOT_FIELDS = ("score", "status", "axes", "content_snapshot", "content_hash", "computed_at", "model_version")
+
+
+def _snapshot_day(product_oid: ObjectId, date_dt: datetime, doc: Dict[str, Any]) -> None:
+    try:
+        constants.store_db()[SNAPSHOTS].update_one(
+            {"product_id": product_oid, "date": date_dt},
+            {"$set": {k: doc.get(k) for k in SNAPSHOT_FIELDS}}, upsert=True)
+    except Exception as e:  # noqa: BLE001
+        print(f"[f29_snapshot] {type(e).__name__}: {e}", flush=True)
 
 
 def _parse_iso(value: str) -> datetime:
@@ -47,7 +60,7 @@ def _snapshot(product: Dict[str, Any], variants: List[Dict[str, Any]]) -> Dict[s
     return {"title": product.get("title") or "", "tags": product.get("tags") or [],
             "n_images": factors.image_count(product), "desc_words": constants.desc_words(desc),
             "has_size": factors.has_size(product, desc), "materials": sorted(text_rules.materials_of(product)),
-            "price": product_price(variants)}
+            "price": product_price(variants), "category": category_of(product), "product_type": product.get("product_type")}
 
 
 SAVED_FIELDS = ("title", "thumbnail", "score", "status", "coverage", "factors", "blockers", "recommendations",
@@ -129,14 +142,14 @@ class HealthScoreCalculator:
     def _factors(self, product: Dict[str, Any], variants: List[Dict[str, Any]], cfg: Dict[str, Any],
                  reviews: Tuple[int, int], search: List[Dict[str, Any]], tag_opps: List[Dict[str, Any]],
                  loaded: Dict[str, Any], image_budget: float, medians: Tuple[float, float, bool]) -> List[Dict[str, Any]]:
-        median_images, median_words, in_category = medians
+        median_images, median_words, level = medians
         analysis = image_check.analyze(list(loaded),
                                        fetch=lambda url, save=False: image_check.item_of(*loaded[url]),
                                        budget=image_budget)
         n_good, n = reviews
         return [
-            factors.image_row(analysis, median_images, in_category),
-            factors.description_row(product, median_words, in_category),
+            factors.image_row(analysis, median_images, level),
+            factors.description_row(product, median_words, level),
             factors.tags_row(len(scoring.allowed_tags(product)), search, "rule", tag_opps),
             factors.review_row(n_good, n, peers.platform_p0(self.live_db), float(cfg["review"]["m"])),
             factors.price_row(price.position(self.live_db, product, product_price(variants)),
@@ -210,6 +223,7 @@ class HealthScoreCalculator:
                 self.live_db, tagged, pending, search_f.result(), zero_f.result(),
                 seed_db=seed_db, use_trends=self.client is None, allow_external=self.client is None))
             search, zero, loaded, tag_opps = search_f.result(), zero_f.result(), loaded_f.result(), opps_f.result()
+            tag_opps = [o for o in tag_opps if scoring.tag_key(o.get("tag")) not in banned]
             rows = self._factors(tagged, variants, cfg, reviews, search, tag_opps, loaded, image_budget,
                                  medians_f.result())
             values = values_f.result()
@@ -237,7 +251,7 @@ class HealthScoreCalculator:
             "factors": rows,
             "blockers": _blockers(warnings, variants),
             "recommendations": [],
-            "search": {"category": category_of(product), "queries": search,
+            "search": {"category": shown_category(product), "queries": search,
                        "zero_result": zero},
             "tag_opportunities": tag_opps,
             "versions": {"score": MODEL_VERSION, "siglip": siglip, "relevance": "lexical",
@@ -297,6 +311,7 @@ class HealthScoreCalculator:
             scores.update_one({"product_id": product_oid, "date": date_dt}, update, upsert=True)
         except DuplicateKeyError:
             scores.update_one({"product_id": product_oid}, update)
+        _snapshot_day(product_oid, date_dt, doc)
         return str(product_oid)
 
     def stored_result(self, product_id: str, stale_ok: bool = False) -> Optional[Dict[str, Any]]:

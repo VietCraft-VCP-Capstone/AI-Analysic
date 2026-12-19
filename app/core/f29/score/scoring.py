@@ -33,6 +33,10 @@ def pct_within(values, groups) -> np.ndarray:
     return out
 
 
+def is_active(variant: Dict[str, Any]) -> bool:
+    return variant.get("is_active") is not False
+
+
 def status_from_score(score: float) -> str:
     if score >= 80:
         return "good"
@@ -159,7 +163,7 @@ def inputs_hash(product: Dict[str, Any], variants: List[Dict[str, Any]], reviews
         "design_placements": sorted(json.dumps(p, sort_keys=True, default=str)
                                     for p in product.get("design_placements") or []),
         "blank_id": product.get("blank_id"),
-        "active_colors": sorted(v["color"] for v in variants if v.get("is_active") and v.get("color")),
+        "active_colors": sorted(v["color"] for v in variants if is_active(v) and v.get("color")),
         "checks": versions or {},
     }
     blob = json.dumps(payload, sort_keys=True, default=_default)
@@ -169,10 +173,16 @@ def inputs_hash(product: Dict[str, Any], variants: List[Dict[str, Any]], reviews
 COUNTED = ("scored", "seller_missing")
 
 
+def shown_points(gain: float, factors: List[Dict[str, Any]]) -> float:
+    budget = sum(f.get("weight", 0) for f in factors if f.get("state") in COUNTED)
+    return round(gain * 100 / budget, 1) if budget else gain
+
+
 def score(factors: List[Dict[str, Any]]) -> Tuple[float, Dict[str, int]]:
     counted = [f for f in factors if f["state"] in COUNTED]
     budget = sum(f["weight"] for f in counted)
-    value = round(sum(f["points"] for f in counted) * 100 / budget, 1) if budget else 0.0
+    exact = sum(f["weight"] * f["sub_score"] / 100 if f.get("sub_score") is not None else f["points"] for f in counted)
+    value = round(exact * 100 / budget, 1) if budget else 0.0
     return value, {"evaluated": len(counted), "total": len(factors)}
 
 
@@ -211,7 +221,7 @@ def _sub(row: Dict[str, Any], value: float, peers: List[float]) -> float:
     if row["key"] in VALUE_KEY and not value:
         return 0.0
     if row["key"] == "price":
-        return value * 100
+        return row["sub_score"]
     if row["key"] == "review":
         return value
     sub = rank(value, peers) * 100
@@ -236,6 +246,8 @@ def rescore(row: Dict[str, Any], peers: List[float], level: str) -> Dict[str, An
     value = _value(row)
     sub = _sub(row, value, peers)
     reason = row["reason"]
+    if row["key"] == "price":
+        level, peers = row["evidence"].get("level") or level, []
     evidence = {**row["evidence"], "value": value, "peers": sorted(peers), "level": level}
     if row["key"] == "description":
         checks = row["evidence"].get("checks", {})
@@ -250,17 +262,32 @@ def rescore(row: Dict[str, Any], peers: List[float], level: str) -> Dict[str, An
             "method": "learned", "reason": reason, "evidence": evidence}
 
 
+def _peer_evidence(row: Dict[str, Any], values: Dict[str, Any]) -> Dict[str, Any]:
+    extra = {"n_peers": values["n"]}
+    if row["key"] == "tags":
+        tags = values.get("tags") or []
+        extra.update(level=values["level"], median_tags=float(np.median(tags)) if tags else 0.0)
+    if row["key"] == "description":
+        extra.update({k: values[k] for k in ("size_share", "material_share") if k in values})
+    return {**row, "evidence": {**row["evidence"], **extra}}
+
+
 def rescore_all(rows: List[Dict[str, Any]], values: Dict[str, Any]) -> List[Dict[str, Any]]:
-    return [rescore(r, values.get(r["key"], []), values["level"]) for r in rows]
+    return [_peer_evidence(rescore(r, values.get(r["key"], []), values["level"]), values) for r in rows]
+
+
+def new_sub(row: Dict[str, Any], new_value: float) -> float:
+    new = new_value if row["key"] == "review" else rank(new_value, row["evidence"]["peers"]) * 100
+    if row["key"] == "image" and new_value >= 1 and new == 0.0:
+        new = round(min(35.0, 20.0 + 5.0 * new_value), 1)
+    return new
 
 
 def gain(row: Dict[str, Any], new_value: float) -> float:
     ev = row["evidence"]
     if "peers" not in ev or row["key"] == "price":
         return 0.0
-    new = new_value if row["key"] == "review" else rank(new_value, ev["peers"]) * 100
-    if row["key"] == "image" and new_value >= 1 and new == 0.0:
-        new = round(min(35.0, 20.0 + 5.0 * new_value), 1)
+    new = new_sub(row, new_value)
     if row["key"] == "description":
         return max(0.0, round(row["weight"] * 0.5 * (new - ev.get("length_sub", 0.0)) / 100, 1))
     return max(0.0, round(row["weight"] * (new - (row["sub_score"] or 0.0)) / 100, 1))

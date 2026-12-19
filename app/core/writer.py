@@ -82,28 +82,6 @@ MART_SCHEMA: Dict[str, Dict[str, Any]] = {
         },
         "fields_bat_buoc": ["health_score", "band", "breakdown"],
     },
-    "niche_score": {
-        "key": ["keyword", "date"],
-        "writes": "F39",
-        "reads": "F39",
-        "fields": {
-            "tag_id": "str",
-            "demand_pct": "float 0-100",
-            "supply_pct": "float 0-100",
-            "gap_score": "float — cầu trừ cung, xếp hạng theo cái này",
-            "n_listings": "int",
-            "demand_index": "float",
-            "trend": "str — rising · flat · falling",
-            "sparkline_7d": "list[int] — 7 điểm gần nhất",
-            "tag_ids": "list[str] — mọi tag ánh xạ từ từ khoá này",
-            "growth_pct": "float — 12 tuần gần nhất so 12 tuần trước",
-            "quadrant": "str — opportunity · crowded · niche_quiet · oversupplied",
-            "rank": "int — xếp theo gap_score giảm dần",
-        },
-        # BR-211: ngách chứa từ khoá cấm (bản quyền/NSFW) phải bị loại TRƯỚC khi ghi.
-        # Lọc ở tầng đọc là quá muộn — số đã nằm trong bảng thì job khác đọc được.
-        "fields_bat_buoc": ["tag_id", "demand_pct", "supply_pct", "gap_score"],
-    },
     "seasonal_profile": {
         "key": ["entity_type", "entity_id", "period_type", "period_value"],
         "writes": "F38",

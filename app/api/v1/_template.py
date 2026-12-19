@@ -130,6 +130,12 @@ def insufficient(reason: str, meta: Optional[Dict[str, Any]] = None) -> Dict[str
     return {"data": None, "meta": meta, "error": None}
 
 
+def insufficient_with(data: Dict[str, Any], reason: str, meta: Dict[str, Any]) -> Dict[str, Any]:
+    out = insufficient(reason, meta)
+    out["data"] = data
+    return out
+
+
 def mart_not_ready(collection: str) -> None:
     """503 — job chưa chạy lần nào, bảng rỗng.
 
@@ -287,7 +293,7 @@ if __name__ == "__main__":
     assert "unlock" not in build_meta(), "không truyền unlock thì không được tự bịa ra field này"
     print("✓ build_meta(unlock=...) gắn đúng field, mặc định không có")
 
-    for fn, code in ((lambda: mart_not_ready("niche_score"), 503),
+    for fn, code in ((lambda: mart_not_ready("seasonal_profile"), 503),
                      (lambda: invalid_param("timeRange", "7d|30d|90d"), 400),
                      (lambda: forbidden(), 403),
                      (lambda: not_found("listing"), 404)):

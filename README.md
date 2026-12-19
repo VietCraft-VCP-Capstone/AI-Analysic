@@ -23,7 +23,7 @@ Hệ thống được thiết kế theo kiến trúc **Clean Architecture**.
 1. **Nạp dữ liệu**: Mô hình gọi `loader.py` để lấy chuỗi thời gian chuẩn hóa có `DatetimeIndex` và tần suất cố định (`W-SUN` hoặc `D`).
 2. **Xử lý đặc thù Tết Việt Nam**: `calendar_vn.py` tính toán trường `days_to_tet` để gom các đỉnh mùa vụ Tết Nguyên Đán (vốn lệch 4 tuần dương lịch qua các năm) về cùng một trục.
 3. **Phân rã & Tính toán**: `stl_service.py` (sử dụng **STL Loess**) phân rã chuỗi thành `Trend`, `Seasonal`, `Residual` và chống nhiễu `robust=True`.
-4. **Lưu kết quả**: Mô hình gọi `writer.py` để tự động đính kèm 3 trường metadata (`run_id`, `model_version`, `computed_at`) và ghi vào 6 collection kết quả (`forecast_point`, `seasonal_profile`, `anomaly_event`, `niche_score`, `listing_health`, `model_run`).
+4. **Lưu kết quả**: Mô hình gọi `writer.py` để tự động đính kèm 3 trường metadata (`run_id`, `model_version`, `computed_at`) và ghi vào 5 collection kết quả (`forecast_point`, `seasonal_profile`, `anomaly_event`, `listing_health`, `model_run`).
 
 ### 2.4. Luồng Mart — job tính đêm, API đọc ngày
 

@@ -18,8 +18,8 @@ from typing import Iterable, List, Optional
 from app.services.f42.comparable_pricing import _EDGE_STOP, _RISKY_TAG, _contains, _head_tokens, _prep
 from app.services.f42.pricing_engine import MATERIAL_KEYWORDS
 
-MAX_WORDS = 6            # đủ cho "ốp lưng iphone 17 pro max"; MAX_CHARS mới là giới hạn chính
-MAX_CHARS = 30
+MAX_WORDS = 4            # khớp prompt Gemini (1-4 từ)
+MAX_CHARS = 20           # như Etsy: thẻ ngắn dễ khớp từ khóa người mua gõ
 MAX_TAGS = 10
 
 # Thuộc tính hay gặp: chỉ nhận khi seller ghi đúng cụm đó trong tên/chất liệu
@@ -32,6 +32,7 @@ _ATTRIBUTE_PHRASES = [
     "unisex", "nam", "nữ", "trẻ em", "men rạn", "men lam", "chống sốc", "trong suốt", "handmade", "thủ công",
     "quà tặng",
 ]
+_MATERIALS = {_prep(p) for p in MATERIAL_KEYWORDS}
 _ATTRIBUTES = {_prep(p) for p in (*_ATTRIBUTE_PHRASES, *MATERIAL_KEYWORDS)}
 # Thuộc tính đứng một mình quá chung để làm thẻ ("nam", "đen" → không ai tìm như vậy)
 _TOO_GENERIC_ALONE = {_prep(p) for p in ("nam", "nữ", "đen", "trắng", "đỏ", "xanh", "vàng", "hồng", "be", "kem", "cam", "bạc", "nâu", "xám", "tím")}
@@ -107,12 +108,15 @@ def curate_tags(
             continue
         if _numbers(p) - allowed_numbers:                                 # đời máy/số đo seller không ghi
             continue
-        is_head = any(_contains(p, h) for h in heads)
+        # Thẻ ≥ 2 chữ chứa chữ chính cuối của loại sản phẩm cũng đúng ngành ('đầm hoa' khi đăng 'váy đầm')
+        is_head = any(_contains(p, h) for h in heads) or (len(words) >= 2 and bool(head_toks) and head_toks[-1] in words)
         is_attr = p in _ATTRIBUTES and p not in _TOO_GENERIC_ALONE and _contains(title_prep, p)
         is_brand = bool(brand_prep) and p == brand_prep
         if not (is_head or is_attr or is_brand):
             continue
         if len(words) == 1 and is_head and not is_attr and len(head_toks) >= 2:   # "bình" khi đăng "bình hoa"
+            continue
+        if len(words) == 1 and p in _MATERIALS and not is_head and not is_brand:   # "cotton" một mình; giữ "áo thun cotton"
             continue
         seen[p] = len(out)
         out.append(tag)

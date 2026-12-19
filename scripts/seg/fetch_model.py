@@ -18,7 +18,7 @@ SOURCES = {
     ),
     "isnet-general-use": (
         "isnet-general-use.onnx",
-        None,
+        "60920e99c45464f2ba57bee2ad08c919a52bbf852739e96947fbb4358c0d964a",
     ),
 }
 

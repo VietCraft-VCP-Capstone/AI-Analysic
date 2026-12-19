@@ -1,9 +1,11 @@
 import logging
+import threading
+import time
 from datetime import date, datetime, timedelta
 from typing import Any, Dict, List, Optional
 
 from app.api.v1._live import db_live, la_shop_live
-from app.core.listing_intel.trend_store import weekly_series
+from app.core.trends.trend_store import weekly_series
 from app.core.redis_cache import cache_get_json, cache_set_json
 from app.core.seasonal_intel import real_stl
 from app.services.f38.f38_constants import TZ_VN, VALID_ORDER_FILTER, VC_ORDER_WINDOW_DAYS, cutoff_utc_dt
@@ -48,6 +50,19 @@ def lay_chuoi_trend_cho_tu_khoa(kw: str) -> List[tuple]:
     return [(d.strftime("%Y-%m-%d"), float(v)) for d, v in s.items()]
 
 
+_IND_ORDERS_TTL_S = 1800  # bằng TTL cache `seasonal:ind_summary` (30 phút) đang dùng cho chính số liệu này
+_IND_ORDERS_LOCK = threading.Lock()
+_IND_ORDERS: Dict[str, Any] = {"at": 0.0, "rows": None}
+
+
+def _industry_orders(col, flt: Dict[str, Any], proj: Dict[str, Any]) -> List[Dict[str, Any]]:
+    """Đơn toàn sàn: đọc một lần mỗi 30 phút rồi dùng chung cho mọi shop/dịp (trước đây đọc lại cho từng dịp)."""
+    with _IND_ORDERS_LOCK:
+        if _IND_ORDERS["rows"] is None or time.monotonic() - _IND_ORDERS["at"] > _IND_ORDERS_TTL_S:
+            _IND_ORDERS.update(rows=list(col.find(flt, proj)), at=time.monotonic())
+        return list(_IND_ORDERS["rows"])
+
+
 def lay_don_hang_lich_su(shop_id: str, include_industry: bool = True):
     """Đơn hoàn tất của shop và toàn sàn (4 năm) để so sánh hành vi mua."""
     proj = {
@@ -73,7 +88,7 @@ def lay_don_hang_lich_su(shop_id: str, include_industry: bool = True):
     try:
         col = db_live()["orders"]
         if include_industry:
-            ind_o = list(col.find(flt, proj))
+            ind_o = _industry_orders(col, flt, proj)
         if la_shop_live(shop_id):
             from bson import ObjectId
 

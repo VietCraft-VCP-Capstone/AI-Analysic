@@ -2,6 +2,7 @@ from concurrent.futures import ThreadPoolExecutor, wait
 
 from app.core.f29.score.scoring import normalize_image
 from app.core.f29.checks.duplicates import as_row, fingerprint, match_level, thresholds
+from app.core.f29.checks.image_cache import Cached
 from app.core.f29.shared.vision import flatten, quality, quality_issues
 
 BUDGET_S = 1.5
@@ -23,6 +24,8 @@ def unique(urls):
 def item_of(img, vec) -> dict | None:
     if img is None:
         return None
+    if isinstance(img, Cached):
+        return {"vec": vec, "display": img.display, "fp": img.fp}
     return {"vec": vec, "display": quality(flatten(img)), "fp": fingerprint(img)}
 
 

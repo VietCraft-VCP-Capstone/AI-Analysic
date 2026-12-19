@@ -9,7 +9,10 @@ ROOT_DIR = Path(__file__).resolve().parents[3]
 if str(ROOT_DIR) not in sys.path:
     sys.path.insert(0, str(ROOT_DIR))
 
+from uuid import uuid4
+
 from bson import ObjectId
+from pymongo.errors import DuplicateKeyError
 from app.api.v1._live import db_live, LOC_SP_THAT
 from app.core.f29.score.calculator import HealthScoreCalculator
 from app.core.f29 import constants
@@ -21,39 +24,48 @@ STATE_COLLECTION = "scheduler_state"
 LOCK_COLLECTION = "scheduler_locks"
 STATE_ID_MINUTE_SCAN = "f29_minute_scan"
 STATE_ID_NIGHTLY = "f29_nightly_rescan"
-NIGHTLY_LOCK_SECONDS = 4 * 3600
 WORKERS = 4
 
 DEFAULT_LOOKBACK_MINUTES = 24 * 60
 VN_TZ = ZoneInfo("Asia/Ho_Chi_Minh")
 
 
-def _acquire_lock(lock_id: str, ttl_seconds: int = 120) -> bool:
+def _acquire_lock(lock_id: str, ttl_seconds: int = 120):
     try:
         db = db_live()
         now = datetime.now(timezone.utc)
-        db[LOCK_COLLECTION].update_one(
-            {"_id": lock_id},
-            {"$setOnInsert": {"locked_until": now - timedelta(seconds=1)}},
-            upsert=True,
-        )
+        try:
+            db[LOCK_COLLECTION].update_one(
+                {"_id": lock_id},
+                {"$setOnInsert": {"locked_until": now - timedelta(seconds=1)}},
+                upsert=True,
+            )
+        except DuplicateKeyError:
+            pass
+        token = uuid4().hex
         res = db[LOCK_COLLECTION].update_one(
             {"_id": lock_id, "locked_until": {"$lt": now}},
-            {"$set": {"locked_until": now + timedelta(seconds=ttl_seconds)}},
+            {"$set": {"locked_until": now + timedelta(seconds=ttl_seconds), "owner": token}},
         )
-        return getattr(res, "modified_count", 0) > 0
+        return token if getattr(res, "modified_count", 0) > 0 else False
     except Exception:
-        return True
+        return False
 
 
-def _release_lock(lock_id: str) -> None:
+def _renew_lock(lock_id: str, token, ttl_seconds: int) -> None:
     try:
-        db = db_live()
-        now = datetime.now(timezone.utc)
-        db[LOCK_COLLECTION].update_one(
-            {"_id": lock_id},
-            {"$set": {"locked_until": now - timedelta(seconds=1)}},
+        db_live()[LOCK_COLLECTION].update_one(
+            {"_id": lock_id, "owner": token},
+            {"$set": {"locked_until": datetime.now(timezone.utc) + timedelta(seconds=ttl_seconds)}},
         )
+    except Exception:
+        pass
+
+
+def _release_lock(lock_id: str, token=None) -> None:
+    try:
+        flt = {"_id": lock_id} if token is None else {"_id": lock_id, "owner": token}
+        db_live()[LOCK_COLLECTION].update_one(flt, {"$set": {"locked_until": datetime.now(timezone.utc) - timedelta(seconds=1)}})
     except Exception:
         pass
 
@@ -116,9 +128,10 @@ def _recalculate_and_save(
 
 
 def scan_changed_products() -> int:
-    if needs_full_rescan(db_live()):
+    if nightly_due(db_live()):
         return nightly_full_rescan()
-    if not _acquire_lock("lock_f29_minute_scan", ttl_seconds=180):
+    token = _acquire_lock("lock_f29_minute_scan", ttl_seconds=900)
+    if not token:
         print("[f29_scheduler] Lock scan_changed dang ban, bo qua luot nay.", flush=True)
         return 0
     try:
@@ -165,7 +178,7 @@ def scan_changed_products() -> int:
             _set_last_scan_time(STATE_ID_MINUTE_SCAN, scan_started_at, failed_ids)
         return n_ok
     finally:
-        _release_lock("lock_f29_minute_scan")
+        _release_lock("lock_f29_minute_scan", token)
 
 
 def needs_full_rescan(db) -> bool:
@@ -182,23 +195,14 @@ def _prune_image_index(live_ids: List) -> None:
         print(f"[f29_scheduler] Khong don duoc chi muc anh: {type(e).__name__}: {e}", flush=True)
 
 
-def nightly_full_rescan() -> int:
-    if not _acquire_lock("lock_f29_nightly_rescan", ttl_seconds=NIGHTLY_LOCK_SECONDS):
-        print("[f29_scheduler] Lock nightly_rescan dang ban, bo qua luot nay.", flush=True)
-        return 0
-    try:
-        db = db_live()
-        scan_started_at = datetime.now(timezone.utc)
+def nightly_due(db) -> bool:
+    from app.core.f29 import nightly
+    return nightly.due(sys.modules[__name__], db)
 
-        all_ids = [p["_id"] for p in db["products"].find(LOC_SP_THAT, {"_id": 1})]
-        _prune_image_index(all_ids)
-        n_ok, stopped, failed_ids = _recalculate_and_save(all_ids) if all_ids else (0, False, [])
-        if not stopped:
-            _set_last_scan_time(STATE_ID_NIGHTLY, scan_started_at, model_version=MODEL_VERSION, stamp=stamp())
-            _set_last_scan_time(STATE_ID_MINUTE_SCAN, scan_started_at, failed_ids)
-        return n_ok
-    finally:
-        _release_lock("lock_f29_nightly_rescan")
+
+def nightly_full_rescan() -> int:
+    from app.core.f29 import nightly
+    return nightly.run(sys.modules[__name__])
 
 
 def market_price_crawl():
@@ -310,7 +314,7 @@ def start_scheduler():
         misfire_grace_time=3600,
     )
     try:
-        if needs_full_rescan(db_live()):
+        if nightly_due(db_live()):
             scheduler.add_job(
                 nightly_full_rescan,
                 id="f29_boot_rescan",
@@ -321,10 +325,10 @@ def start_scheduler():
     except Exception as e:  # noqa: BLE001
         print(f"[f29_scheduler] Khong kiem tra duoc quet lai khi khoi dong: {type(e).__name__}: {e}", flush=True)
     try:
-        from app.core.listing_intel.jobs import register
+        from app.core.trends.jobs import register
         register(scheduler)
     except Exception as e:  # noqa: BLE001
-        print(f"[f29_scheduler] Khong dang ky duoc job Listing Intel: {type(e).__name__}: {e}", flush=True)
+        print(f"[f29_scheduler] Khong dang ky duoc job xu huong tuan: {type(e).__name__}: {e}", flush=True)
     # Catalog đa sàn do GitHub Actions thu (collect-market.yml); ở đây chỉ tính trước phần thị trường của Seasonal
     scheduler.add_job(
         warm_seasonal_market,

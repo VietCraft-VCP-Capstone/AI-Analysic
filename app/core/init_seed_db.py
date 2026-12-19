@@ -49,11 +49,6 @@ def ensure_model_indexes(db) -> dict:
     c_run.create_index([("entity_type", ASCENDING), ("entity_id", ASCENDING), ("run_date", ASCENDING)])
     created["anomaly_run"] = [idx["name"] for idx in c_run.list_indexes()]
 
-    # 5. niche_score — Điểm cơ hội ngách theo ngày
-    c_niche = db["niche_score"]
-    c_niche.create_index([("keyword", ASCENDING), ("date", ASCENDING)], unique=True)
-    created["niche_score"] = [idx["name"] for idx in c_niche.list_indexes()]
-
     # 6. listing_health — Điểm sức khoẻ từng sản phẩm
     c_lh = db["listing_health"]
     c_lh.create_index([("listing_id", ASCENDING), ("date", ASCENDING)], unique=True)

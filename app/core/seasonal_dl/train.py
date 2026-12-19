@@ -21,7 +21,7 @@ import numpy as np
 import pandas as pd
 import torch
 
-from app.core.listing_intel.trend_store import weekly_series
+from app.core.trends.trend_store import weekly_series
 from app.core.seasonal_dl.features import FEATURE_DIM, H, L, QUANTILES, build_samples, extract_lag52_from_features
 from app.core.seasonal_dl.model import QuantileForecaster, pinball_loss
 

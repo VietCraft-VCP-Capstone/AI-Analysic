@@ -37,7 +37,7 @@ def load_market_freshness(today: date) -> Dict[str, Dict[str, Any]]:
     """Đọc mốc mới nhất của từng nguồn (chỉ đọc)."""
     latest: Dict[str, Optional[datetime]] = {"trends": None, "catalog": None, "market_crawl": None}
     try:
-        from app.core.listing_intel.trend_store import weekly_series
+        from app.core.trends.trend_store import weekly_series
 
         weeks = [s.index.max() for s in weekly_series().values() if len(s)]
         latest["trends"] = max(weeks).to_pydatetime() if weeks else None

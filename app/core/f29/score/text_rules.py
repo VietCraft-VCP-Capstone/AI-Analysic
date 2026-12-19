@@ -8,21 +8,19 @@ from typing import List
 
 from app.core.f29.paths import CONFIG, DATA
 from app.core.f29.constants import MAX_TITLE_LENGTH, MIN_TITLE_LENGTH
-from app.core.f29.shared.lexicon import materials as li_materials
-from app.core.f29.shared.normalize import fold, norm as li_norm
+from app.core.f29.shared.lexicon import compatible, material_classes, materials as li_materials, phrases
+from app.core.f29.shared.normalize import canon, fold, norm as li_norm, same
 
 
 MATERIALS: dict[str, list[str]] = json.loads(
     (DATA / "materials.json").read_text("utf-8"))
-AMBIGUOUS = {"len", "lua", "da", "go", "su", "tre", "may", "gom"}
-CONTEXT = ("vai", "soi", "chat lieu", "ao")
-NEGATIONS = ("không phải", "không dùng", "không có", "không chứa", "ko phải", "chẳng phải")
-EXCLUDED = ("sứ mệnh", "lên đến", "tăng lên", "gỗ ghề", "đồng hồ", "đồng phục", "đồng giá", "trẻ em")
-LABEL = re.compile(r"(?:chất liệu|chat lieu)[ \t]*:[ \t]*(?:\n[ \t]*)?([^\n.!?;]*)[.!?;\n]?", re.IGNORECASE)
+LABEL = re.compile(r"(?:chất liệu|chat lieu|thành phần|thanh phan|material)[ \t]*:[ \t]*(?:\n[ \t]*)?([^\n!?;]*?)(?:[!?;\n]|\.(?!\d)|$)",
+                   re.IGNORECASE)
+LABEL_WORDS = ("chat lieu", "thanh phan", "material")
 
 
 def norm(text: str) -> str:
-    return " ".join(unicodedata.normalize("NFC", text or "").lower().split())
+    return " ".join(canon(text).split())
 
 
 def strip_accents(text: str) -> str:
@@ -31,7 +29,7 @@ def strip_accents(text: str) -> str:
 
 
 def sentences(text: str) -> list[str]:
-    parts = re.split(r"[.!?;\n]", unicodedata.normalize("NFC", text or ""))
+    parts = re.split(r"(?<!\d)\.|\.(?!\d)|[!?;\n]", unicodedata.normalize("NFC", text or ""))
     cleaned = (re.sub(r"^\s*[-•*]+", "", p).strip() for p in parts)
     return [p for p in cleaned if p]
 
@@ -45,69 +43,8 @@ def material_line(text: str) -> tuple[str | None, str]:
     return norm(m.group(1)) or None, rest
 
 
-def _words(text: str) -> tuple[str, ...]:
-    return tuple(re.findall(r"\w+", norm(text)))
-
-
-NEG_TERMS = [_words(n) for n in NEGATIONS]
-EXCLUDED_TERMS = [_words(e) for e in EXCLUDED]
-TERMS = sorted(((cls, _words(w)) for cls, ws in MATERIALS.items() for w in ws),
-               key=lambda t: -len(" ".join(t[1])))
-
-
-def _same(token: str, word: str, plain: bool = True) -> bool:
-    return token == word or (plain and token == strip_accents(word))
-
-
-def _at(tokens, i: int, words, plain: bool = True) -> bool:
-    return i + len(words) <= len(tokens) and all(_same(t, w, plain) for t, w in zip(tokens[i:], words))
-
-
-def _has_context(tokens, i: int) -> bool:
-    before = " ".join(strip_accents(t) for t in tokens[max(0, i - 2):i])
-    return any(before == c or before.endswith(" " + c) for c in CONTEXT)
-
-
-def _blocked(tokens, i: int, words, plain: bool) -> bool:
-    return (plain and len(words) == 1 and strip_accents(words[0]) in AMBIGUOUS
-            and not _has_context(tokens, i))
-
-
-def _negated(tokens, i: int) -> bool:
-    return any(_at(tokens, j, neg) for neg in NEG_TERMS
-               for j in range(max(0, i - 3 - len(neg)), i - len(neg) + 1))
-
-
-def _drop_excluded(tokens: tuple[str, ...]) -> list[str]:
-    drop = set()
-    for words in EXCLUDED_TERMS:
-        for i in range(len(tokens)):
-            if _at(tokens, i, words):
-                drop.update(range(i, i + len(words)))
-    return [t for k, t in enumerate(tokens) if k not in drop]
-
-
-def _clause_hits(text: str, plain: bool) -> list[tuple[int, str]]:
-    tokens = _drop_excluded(_words(text))
-    used, hits = set(), []
-    for cls, words in TERMS:
-        for i in range(len(tokens) - len(words) + 1):
-            span = set(range(i, i + len(words)))
-            if span & used or not _at(tokens, i, words, plain) or _blocked(tokens, i, words, plain):
-                continue
-            used |= span
-            if not _negated(tokens, i):
-                hits.append((i, cls))
-    return hits
-
-
 def find_materials(text: str) -> list[str]:
-    plain = norm(text) == strip_accents(norm(text))
-    found = []
-    for sentence in sentences(text):
-        for clause in sentence.split(","):
-            found += [cls for _, cls in sorted(_clause_hits(clause, plain))]
-    return list(dict.fromkeys(found))
+    return material_classes(text)
 
 
 SCRAPED = re.compile(
@@ -173,17 +110,8 @@ def check(title: str) -> List[dict]:
     return hints
 
 
-MATERIAL_NEGATIONS = {"không", "ko", "chẳng", "chả", "no", "not", "non", "khong", "chang", "cha"}
-WEAVES = {"thun", "ren", "kaki", "jean", "denim", "nhung", "voan", "chiffon", "kate", "canvas", "nỉ", "dạ", "da pu", "simili"}
-LOOKALIKE = {"màu", "giả", "vân"}
 PARAMS_PATH = CONFIG / "price_params.json"
 DEFAULT_PARAMS = {"materials": {}, "min_peers": 8, "full_n": 8}
-FIBERS = {"cotton", "polyester", "spandex", "lụa", "len", "linen", "lanh", "đũi"}
-
-
-def _is_negated(tokens: list[str], idx: int) -> bool:
-    preceding = tokens[max(0, idx - 3):idx]
-    return any(w in MATERIAL_NEGATIONS or fold(w) in MATERIAL_NEGATIONS for w in preceding) or (idx > 0 and tokens[idx - 1] in LOOKALIKE)
 
 
 def _declared(product: dict) -> frozenset:
@@ -192,35 +120,25 @@ def _declared(product: dict) -> frozenset:
     declared = [m for m in raw if isinstance(m, str) and m.strip()]
     if not declared:
         return frozenset()
-    text = f" {li_norm(' , '.join(declared))} "
-    exact = [t for t in li_materials(text) if f" {li_norm(t)} " in text]
-    return frozenset(exact or [li_norm(m) for m in declared])
+    tokens = li_norm(" , ".join(declared)).split()
+    found = [t for t in li_materials(" , ".join(declared))
+             if any(all(same(x, w) for x, w in zip(tokens[i:], t.split())) for i in range(len(tokens) - len(t.split()) + 1))]
+    return frozenset(found or [li_norm(m) for m in declared])
 
 
 def _titled(product: dict) -> frozenset:
     title = product.get("title")
-    return frozenset(mentions(title, li_materials(title))) if isinstance(title, str) else frozenset()
-
-
-def _compatible(a: str, b: str) -> bool:
-    wa, wb = set(fold(a).split()), set(fold(b).split())
-    if wa <= wb or wb <= wa:
-        return True
-    return (a in WEAVES and b in FIBERS) or (a in FIBERS and b in WEAVES)
-
-
-def _conflict(declared: frozenset, titled: frozenset) -> bool:
-    return bool(declared and titled and not any(_compatible(d, t) for d in declared for t in titled))
+    return frozenset(li_materials(title)) if isinstance(title, str) else frozenset()
 
 
 def material_conflict(product: dict) -> tuple[list[str], list[str]] | None:
     declared, titled = _declared(product), _titled(product)
-    return (sorted(declared), sorted(titled)) if _conflict(declared, titled) else None
+    return None if compatible(declared, titled) else (sorted(declared), sorted(titled))
 
 
 def materials_of(product: dict) -> frozenset:
     declared, titled = _declared(product), _titled(product)
-    return frozenset() if _conflict(declared, titled) else declared or titled
+    return frozenset() if not compatible(declared, titled) else declared or titled
 
 
 @cache
@@ -237,29 +155,14 @@ def material_price_factor(materials) -> float:
         return 1.0
     mats = [materials] if isinstance(materials, str) else list(materials)
     known = price_params()["materials"]
-    found = [known[k] for k in (fold(str(m)).strip() for m in mats) if k in known]
+    found = [v for m in mats for k, v in known.items() if f" {k} " in f" {fold(str(m)).strip()} "]
     return round(float(max(found)), 3) if found else 1.0
 
 
 def mentions(text: str, terms) -> list[str]:
-    tokens = li_norm(text).split()
-    folded = [fold(w) for w in tokens]
-    hits = []
-    for term in terms:
-        parts = [fold(p) for p in li_norm(term).split()]
-        n = len(parts)
-        if any(folded[i:i + n] == parts and not _is_negated(tokens, i) for i in range(len(tokens) - n + 1)):
-            hits.append(term)
-    return hits
-
-
-GARMENT_NAME = re.compile(r"\báo thun\b")
+    return phrases(text, terms)
 
 
 def has_material(product: dict) -> bool:
-    raw = " ".join(v for v in (product.get("title"), product.get("description")) if isinstance(v, str))
-    text = GARMENT_NAME.sub(" ", li_norm(raw))
-    found = li_materials(text)
-    if not found:
-        return False
-    return bool(mentions(text, found))
+    raw = " . ".join(v for v in (product.get("title"), product.get("description")) if isinstance(v, str))
+    return bool(li_materials(raw, garment=True))

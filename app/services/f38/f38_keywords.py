@@ -19,7 +19,7 @@ from app.services.f38.f38_constants import (
     VC_ORDER_WINDOW_DAYS,
     cutoff_utc_dt,
 )
-from app.core.listing_intel.trend_store import weekly_series
+from app.core.trends.trend_store import weekly_series
 from app.core.seasonal_keyword_pool import (
     ORIGIN_LABELS,
     build_keyword_pool,

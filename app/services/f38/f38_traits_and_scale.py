@@ -6,7 +6,7 @@ from typing import Any, Callable, Dict, List, Optional
 from app.api.v1._live import db_live
 from app.api.v1._mart import db
 from app.core import calendar_vn
-from app.core.listing_intel.trend_store import weekly_series
+from app.core.trends.trend_store import weekly_series
 from app.core.redis_cache import cache_get_json, cache_set_json
 from app.core.seasonal_dl.forecaster import calibrate_shop_uplift, event_demand_uplift, method_info
 from app.core.seasonal_intel import compare_shop_vs_industry_summary

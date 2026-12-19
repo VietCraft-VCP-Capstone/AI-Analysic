@@ -9,6 +9,8 @@ import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from typing import Dict, Optional, Sequence, Set, Tuple
 
+from app.services.f42 import shared_flags
+
 logger = logging.getLogger(__name__)
 
 TIMEOUT_S = 3
@@ -38,9 +40,16 @@ def dead_urls(urls: Sequence[Optional[str]]) -> Set[str]:
     pids = {u: m.group(1) for u in urls if u and (m := _TIKI_RE.match(u))}
     now = time.time()
     todo = [p for p in set(pids.values()) if p not in _CACHE or now - _CACHE[p][1] > TTL_S]
+    if todo:  # tiến trình khác / trước lần khởi động lại đã kiểm tra trong TTL_S thì dùng luôn
+        got = shared_flags.load("link", todo)
+        _CACHE.update({p: (g, now) for p, g in got.items()})
+        todo = [p for p in todo if p not in got]
     if todo:
+        checked: Dict[str, bool] = {}
         with ThreadPoolExecutor(max_workers=WORKERS) as pool:
             for pid, gone in zip(todo, pool.map(_is_gone, todo)):
                 if gone is not None:
                     _CACHE[pid] = (gone, now)
+                    checked[pid] = gone
+        shared_flags.save("link", checked, TTL_S)
     return {u for u, p in pids.items() if _CACHE.get(p, (False, 0))[0]}

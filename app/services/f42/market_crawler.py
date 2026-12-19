@@ -220,6 +220,10 @@ ON_DEMAND_TIMEOUT_S = 6
 ON_DEMAND_RETRY_MIN = 10
 
 
+TIKI_BLOCK_BACKOFF_S = 30 * 60
+_TIKI_BLOCKED_UNTIL = [0.0]
+
+
 def fetch_on_demand(db_data: Any, title: str, fetch=None) -> bool:
     """
     Seller xin gợi ý cho loại hàng CHƯA có dữ liệu (vd "ốp lưng điện thoại"): cào Tiki ngay 1 request
@@ -228,6 +232,8 @@ def fetch_on_demand(db_data: Any, title: str, fetch=None) -> bool:
     """
     if db_data is None or not title or not title.strip():
         return False
+    if time.time() < _TIKI_BLOCKED_UNTIL[0]:
+        return False  # Tiki vừa chặn IP này (403): bỏ qua một lúc, đằng nào cũng không cào được
     head = " ".join(clean_tokens(title)[:QUERY_HEAD_WORDS])
     key = query_key(head)
     if len(key) < 2:
@@ -244,6 +250,11 @@ def fetch_on_demand(db_data: Any, title: str, fetch=None) -> bool:
         log.update_one({"_id": key}, {"$set": {"query": head, "last_crawled": _now()}}, upsert=True)
         try:
             items = (fetch or fetch_tiki_quick)(head)
+        except TikiBlockedError:
+            _TIKI_BLOCKED_UNTIL[0] = time.time() + TIKI_BLOCK_BACKOFF_S
+            log.update_one({"_id": key}, {"$set": {
+                "last_crawled": _now() - timedelta(hours=ON_DEMAND_COOLDOWN_H, minutes=-ON_DEMAND_RETRY_MIN)}})
+            raise
         except Exception:
             # Tiki chặn/lỗi thì chưa cào được gì: cho thử lại sau ít phút, không khoá từ khóa suốt 12 giờ
             log.update_one({"_id": key}, {"$set": {

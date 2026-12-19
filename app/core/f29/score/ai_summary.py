@@ -1,10 +1,8 @@
 import json
 from functools import cache
 
-from app.core.f29.checks.category import VC_NAME, is_trained, members
+from app.core.f29.checks.category import LABELS, TRAINED, VC_NAME, is_trained, label, members
 from app.core.f29.paths import MODELS as MODELS_DIR
-from app.core.f29.score.text_rules import MATERIALS
-from app.core.f29.shared.normalize import fold
 
 SOURCES = {
     "b1_type/v1": ("Loại sản phẩm", "Huấn luyện trên {n} sản phẩm Tiki và Amazon Handmade"),
@@ -13,11 +11,12 @@ SOURCES = {
     "image_match/v1": ("Ảnh khớp với tên", "Hiệu chỉnh trên {n} sản phẩm Tiki có ảnh và tên"),
 }
 NO_IMAGE = "Chưa đọc được ảnh nên chưa có kết quả"
-LEARNED = ("áo thun, sơ mi, áo khoác, hoodie, quần, váy đầm, đồ bộ, giày, dép, túi, trang sức, tranh, "
-           "đồ trang trí, ly cốc, phụ kiện điện thoại")
-NOT_LEARNED = f"AI chưa được học loại hàng của danh mục này nên chưa kiểm tra. AI mới học: {LEARNED}"
+NO_PHOTO = "Sản phẩm chưa có ảnh nên chưa kiểm mục này"
+ERROR = "Chưa kiểm được do lỗi hệ thống, hệ thống sẽ tự thử lại"
+NOT_CHECKED = "Danh mục của sản phẩm này không cần kiểm loại hàng"
 NA_SHORT = "Chưa áp dụng"
 NO_IMAGE_SHORT = "Chưa đọc được ảnh"
+ERROR_SHORT = "Lỗi, sẽ thử lại"
 MATCH_SCOPE = ("Nhóm hàng này nằm ngoài phạm vi AI đã học (thời trang, đồ gia dụng, thể thao), "
                "nên AI chưa kiểm mục này")
 
@@ -59,83 +58,116 @@ def models() -> dict:
     return out
 
 
-def type_name(code: str) -> str:
-    return VC_NAME.get(code, code.replace("_", " "))
+def type_name(code: str | None) -> str:
+    return VC_NAME.get(code or "", label(code))
 
 
 def material_name(cls: str) -> str:
-    plain = cls.replace("_", " ")
-    return next((t for t in MATERIALS.get(cls, []) if fold(t) == plain), plain)
+    return LABELS["materials"].get(cls, cls.replace("_", " "))
+
+
+def learned() -> str:
+    return ", ".join(sorted({label(t) for t in TRAINED}))
 
 
 def not_learned(code: str | None) -> str:
-    if not code:
-        return NOT_LEARNED
-    return f"AI chưa được học nhận diện {type_name(code)} nên chưa kiểm tra mục này. AI mới học: {LEARNED}"
+    return f"AI chưa được học nhận diện {type_name(code)} nên chưa kiểm tra mục này. AI mới học: {learned()}"
 
 
 def _check(checks: list, cid: str):
-    return next((c for c in checks if c.get("id") == cid), None)
+    return next((c for c in checks if c.get("id") == cid and c.get("mode") != "shadow"), None)
 
 
-def _b1(checks: list, no_image: bool):
+def _error(checks: list, name: str) -> bool:
+    return any(c.get("id") in (f"{name}:error", "checks:error") for c in checks)
+
+
+def _b1(checks: list, image: dict):
+    if _error(checks, "describe"):
+        return ERROR, ERROR_SHORT, "na", None
     c = _check(checks, "description_category:top3")
     if c is None:
-        return NOT_LEARNED, NA_SHORT, "na", None
+        return NOT_CHECKED, NA_SHORT, "na", None
     ev = c.get("evidence") or {}
-    if c["severity"] == "na" or no_image:
+    if c["severity"] == "na":
+        if "top3" not in ev and ev.get("category"):
+            return (f"Danh mục {ev['category']} chưa được quy đổi sang loại hàng nên chưa kiểm được",
+                    NA_SHORT, "na", None)
         return NO_IMAGE, NO_IMAGE_SHORT, "na", None
     if not is_trained(ev.get("declared")):
         return not_learned(ev.get("declared")), NA_SHORT, "na", None
     code, p = ev["top3"][0]
-    seen, declared = type_name(code), type_name(ev["declared"])
+    seen, declared = type_name(code), ev.get("category") or type_name(ev["declared"])
     if c["severity"] == "pass" and code in members(ev["declared"]):
         return f"Ảnh và tên phù hợp với danh mục {declared}", seen, "pass", p
     if c["severity"] == "pass":
-        return f"Sản phẩm gần với {seen} nhất, danh mục {declared} vẫn phù hợp", f"Gần với {seen}", "info", p
+        return (f"Sản phẩm gần với {seen} nhất, danh mục {declared} vẫn nằm trong các khả năng AI đưa ra",
+                f"Gần với {seen}", "info", None)
     return (f"Ảnh và tên giống {seen} hơn danh mục đang chọn ({declared}). "
             "Nên kiểm tra lại danh mục"), f"Giống {seen} hơn", c["severity"], p
 
 
-def _b2(checks: list, no_image: bool):
+def _b2(checks: list, image: dict):
+    if _error(checks, "describe"):
+        return ERROR, ERROR_SHORT, "na", None
+    conflict = _check(checks, "description_material:conflict")
+    if conflict and conflict["severity"] == "warn":
+        return conflict["action"], "Chất liệu không khớp", "warn", None
     c = _check(checks, "description_material:missing")
     if c is None:
         return None
     if c["severity"] == "pass":
-        return "Đã khai báo chất liệu", "Đã khai báo", "pass", None
+        return "Tên hoặc mô tả đã ghi chất liệu", "Đã ghi", "pass", None
     suggest = (c.get("evidence") or {}).get("suggest") or []
     if not suggest:
-        return "Chưa khai báo chất liệu, mục Mô tả đang thiếu tiêu chí này", "Chưa khai báo", "info", None
+        return "Tên và mô tả chưa ghi chất liệu, mục Mô tả đang thiếu tiêu chí này", "Chưa ghi", "info", None
     found = " hoặc ".join(f"{material_name(k)} ({_pct(p)}%)" for k, p in suggest[:2])
-    return (f"Chưa khai báo chất liệu. Theo tên và mô tả, có thể là {found}",
+    return (f"Tên và mô tả chưa ghi chất liệu. Theo tên và mô tả, có thể là {found}",
             f"Có thể là {material_name(suggest[0][0])}", "info", suggest[0][1])
 
 
 def _flagged(checks: list, prefix: str) -> str:
     idx = sorted(int(c["id"].split(":")[1]) + 1 for c in checks
                  if str(c.get("id", "")).startswith(prefix) and c["id"][len(prefix):].isdigit()
-                 and c["severity"] == "warn")
+                 and c["severity"] == "warn" and c.get("mode") != "shadow")
     return ", ".join(map(str, idx))
 
 
-def _dupes(checks: list, no_image: bool):
-    if no_image:
-        return NO_IMAGE, NO_IMAGE_SHORT, "na", None
+def _image_checked(checks: list) -> int:
+    return sum(1 for c in checks if str(c.get("id", "")).startswith("image_match:")
+               and c["id"].split(":")[1].isdigit() and c["severity"] != "na")
+
+
+def _dupes(checks: list, image: dict):
+    if _error(checks, "duplicates"):
+        return ERROR, ERROR_SHORT, "na", None
+    if image.get("state") == "seller_missing":
+        return NO_PHOTO, NA_SHORT, "na", None
     idx = _flagged(checks, "duplicate_same_shop:")
     if idx:
         return (f"Ảnh {idx} đã dùng cho sản phẩm khác của shop nên không được tính điểm",
                 f"Ảnh {idx} bị trùng", "warn", None)
+    if image.get("state") != "scored":
+        return NO_IMAGE, NO_IMAGE_SHORT, "na", None
     return "Không ảnh nào trùng với sản phẩm khác trong shop", "Không có", "pass", None
 
 
-def _match(checks: list, no_image: bool):
-    if no_image:
-        return NO_IMAGE, NO_IMAGE_SHORT, "na", None
+def _match(checks: list, image: dict):
+    if _error(checks, "image_match"):
+        return ERROR, ERROR_SHORT, "na", None
+    if image.get("state") == "seller_missing":
+        return NO_PHOTO, NA_SHORT, "na", None
     if _check(checks, "image_match:scope"):
         return MATCH_SCOPE, NA_SHORT, "na", None
+    checked = _image_checked(checks)
+    if not checked:
+        return NO_IMAGE, NO_IMAGE_SHORT, "na", None
     idx = _flagged(checks, "image_match:")
     if idx:
         return f"Ảnh {idx} có thể không đúng sản phẩm trong tên", f"Ảnh {idx} có thể sai", "warn", None
+    total = len((image.get("evidence") or {}).get("images") or [])
+    if total and checked < total:
+        return f"Đã kiểm {checked}/{total} ảnh, các ảnh đã kiểm đều phù hợp với tên", "Khớp phần đã kiểm", "pass", None
     return "Tất cả ảnh đều phù hợp với tên sản phẩm", "Tất cả khớp", "pass", None
 
 
@@ -145,10 +177,9 @@ READERS = (("b1_type/v1", _b1), ("b2_material/v1", _b2), ("i_dupes/v1", _dupes),
 
 def build(checks: list, factors: list) -> list[dict]:
     image = next((f for f in factors if f.get("key") == "image"), {})
-    no_image = not (image.get("evidence") or {}).get("siglip")
     out = []
     for name, read in READERS:
-        found = read(checks, no_image) if name in models() else None
+        found = read(checks, image) if name in models() else None
         if found:
             finding, short, status, confidence = found
             out.append({"model": name, **models()[name], "finding": finding, "short": short,

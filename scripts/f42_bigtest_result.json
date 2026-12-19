@@ -1,0 +1,2130 @@
+{
+ "results": {
+  "tui_dabo": {
+   "title": "Túi xách nữ da bò thật",
+   "clean": "Túi xách nữ da bò thật",
+   "query": "Túi xách nữ da bò thật",
+   "qty": 1,
+   "condition": "new",
+   "price": 0,
+   "low": 0,
+   "high": 0,
+   "confidence": "none",
+   "n": 1,
+   "product": "Túi xách nữ da",
+   "match_note": null,
+   "crawled": false,
+   "issues": [],
+   "comps": [
+    [
+     "tiki",
+     1790000,
+     "Túi xách nữ Da Bò thật cao cấp ELMI màu Đen EF07"
+    ]
+   ],
+   "secs": 0.0
+  },
+  "tui_pu": {
+   "title": "Túi xách nữ da PU",
+   "clean": "Túi xách nữ da PU",
+   "query": "Túi xách nữ da PU",
+   "qty": 1,
+   "condition": "new",
+   "price": 130000,
+   "low": 125000,
+   "high": 130000,
+   "confidence": "low",
+   "n": 3,
+   "product": "Túi xách nữ",
+   "match_note": null,
+   "crawled": false,
+   "issues": [],
+   "comps": [
+    [
+     "tiki",
+     125000,
+     "Túi xách nữ thời trang công sở MCM19 Túi nữ đẹp chất da pu cao cấp"
+    ],
+    [
+     "tiki",
+     129000,
+     "Túi Xách Nữ Công Sở Chất Da Pu Đeo Vai Sze Lớn Đi Làm Thời Trang Hàn Q"
+    ],
+    [
+     "tiki",
+     129000,
+     "Túi xách nữ công sở chất da pu đeo vai size lớn đi làm  thời trang hàn"
+    ]
+   ],
+   "secs": 0.0
+  },
+  "vi_dabo": {
+   "title": "Ví nam da bò thật",
+   "clean": "Ví nam da bò thật",
+   "query": "Ví nam da bò thật",
+   "qty": 1,
+   "condition": "new",
+   "price": 205000,
+   "low": 200000,
+   "high": 310000,
+   "confidence": "high",
+   "n": 13,
+   "product": "Ví nam da bò",
+   "match_note": null,
+   "crawled": false,
+   "issues": [],
+   "comps": [
+    [
+     "tiki",
+     400000,
+     "Ví Nam Da Bò thật – VN1013"
+    ],
+    [
+     "tiki",
+     199000,
+     "Ví Nam Da Bò Thật Cao Cấp VND04"
+    ],
+    [
+     "tiki",
+     200000,
+     "Ví nam da bò  thật 100%"
+    ],
+    [
+     "tiki",
+     310000,
+     "Ví nam da bò thật VO 061205"
+    ]
+   ],
+   "secs": 0.0
+  },
+  "vi_pu": {
+   "title": "Ví nam da PU",
+   "clean": "Ví nam da PU",
+   "query": "Ví nam da PU",
+   "qty": 1,
+   "condition": "new",
+   "price": 79000,
+   "low": 47000,
+   "high": 125000,
+   "confidence": "medium",
+   "n": 6,
+   "product": "Ví nam da pu",
+   "match_note": null,
+   "crawled": false,
+   "issues": [],
+   "comps": [
+    [
+     "tiki",
+     46800,
+     "Ví Nam Da PU phong cách sang trọng"
+    ],
+    [
+     "tiki",
+     139000,
+     "Ví Nam Da PU Cao Cấp Phong Cách,Ví nam chất đẹp thời trang cao cấp Bóp"
+    ],
+    [
+     "tiki",
+     75000,
+     "Ví nam da PU dáng đứng phong cách hàn quốc"
+    ],
+    [
+     "tiki",
+     99000,
+     "Ví nam da PU nhiều ngăn có khoá kéo dập nổi cao cấp"
+    ]
+   ],
+   "secs": 0.0
+  },
+  "giay_nike": {
+   "title": "Giày Nike Air Force 1 trắng",
+   "clean": "Giày Nike Air Force 1 trắng",
+   "query": "Giày Nike Air Force 1 trắng",
+   "qty": 1,
+   "condition": "new",
+   "price": 0,
+   "low": 0,
+   "high": 0,
+   "confidence": "none",
+   "n": 0,
+   "product": null,
+   "match_note": null,
+   "crawled": false,
+   "issues": [],
+   "comps": [],
+   "secs": 0.1
+  },
+  "giay_noname": {
+   "title": "Giày sneaker trắng nam",
+   "clean": "Giày sneaker trắng nam",
+   "query": "Giày sneaker trắng nam",
+   "qty": 1,
+   "condition": "new",
+   "price": 120000,
+   "low": 99000,
+   "high": 130000,
+   "confidence": "high",
+   "n": 29,
+   "product": "Giày sneaker",
+   "match_note": null,
+   "crawled": false,
+   "issues": [],
+   "comps": [
+    [
+     "tiki",
+     129000,
+     "Giày Sneaker Nam GV7"
+    ],
+    [
+     "tiki",
+     129000,
+     "Giày Sneaker Nam - GV6"
+    ],
+    [
+     "tiki",
+     99000,
+     "Giày Sneaker Nam GV008"
+    ],
+    [
+     "tiki",
+     105000,
+     "Giày sneaker thời trang nam - GV09"
+    ]
+   ],
+   "secs": 0.0
+  },
+  "giay_adidas": {
+   "title": "Giày Adidas Ultraboost",
+   "clean": "Giày Adidas Ultraboost",
+   "query": "Giày Adidas Ultraboost",
+   "qty": 1,
+   "condition": "new",
+   "price": 0,
+   "low": 0,
+   "high": 0,
+   "confidence": "none",
+   "n": 0,
+   "product": null,
+   "match_note": null,
+   "crawled": false,
+   "issues": [],
+   "comps": [],
+   "secs": 0.0
+  },
+  "dep_da": {
+   "title": "Dép da bò nam",
+   "clean": "Dép da bò nam",
+   "query": "Dép da bò nam",
+   "qty": 1,
+   "condition": "new",
+   "price": 0,
+   "low": 0,
+   "high": 0,
+   "confidence": "none",
+   "n": 2,
+   "product": "Dép da bò",
+   "match_note": null,
+   "crawled": false,
+   "issues": [],
+   "comps": [
+    [
+     "tiki",
+     259000,
+     "Dép da bò xỏ ngón HLT-50"
+    ],
+    [
+     "tiki",
+     259000,
+     "Dép da bò xỏ ngón HLT-49"
+    ]
+   ],
+   "secs": 0.0
+  },
+  "dep_nhua": {
+   "title": "Dép nhựa đi trong nhà",
+   "clean": "Dép nhựa đi trong nhà",
+   "query": "Dép nhựa đi trong nhà",
+   "qty": 1,
+   "condition": "new",
+   "price": 34000,
+   "low": 29000,
+   "high": 42000,
+   "confidence": "high",
+   "n": 8,
+   "product": "Dép nhựa đi trong",
+   "match_note": null,
+   "crawled": false,
+   "issues": [],
+   "comps": [
+    [
+     "tiki",
+     29450,
+     "Dép Nhựa Đi Trong Nhà Tắm DNT02"
+    ],
+    [
+     "tiki",
+     42000,
+     "Dép nhựa đi trong nhà, dép đi trong nhà tắm, vệ sinh kiểu dáng hàn quố"
+    ],
+    [
+     "tiki",
+     38000,
+     "Dép nhựa đi trong nhà văn phòng nhà tắm siêu nhẹ"
+    ],
+    [
+     "tiki",
+     42000,
+     "Dép nhựa đi trong nhà, dép hàn quốc đi trong nhà tắm, văn phòng, nhà v"
+    ]
+   ],
+   "secs": 0.0
+  },
+  "balo_laptop": {
+   "title": "Balo laptop nam chống nước",
+   "clean": "Balo laptop nam chống nước",
+   "query": "Balo laptop nam chống nước",
+   "qty": 1,
+   "condition": "new",
+   "price": 445000,
+   "low": 370000,
+   "high": 690000,
+   "confidence": "medium",
+   "n": 35,
+   "product": "Balo laptop",
+   "match_note": null,
+   "crawled": false,
+   "issues": [],
+   "comps": [
+    [
+     "tiki",
+     801000,
+     "Balo laptop nam chống thấm nước cao cấp phong cách châu âu"
+    ],
+    [
+     "tiki",
+     422000,
+     "Balo Laptop Nam Nữ STARGO NUEVO 15.6 inch"
+    ],
+    [
+     "tiki",
+     517750,
+     "Balo laptop nam nữ vải oxford chống nước thời trang BLLT006"
+    ],
+    [
+     "tiki",
+     450000,
+     "Balo laptop nam nữ XBags Xb 2002 Balo nam cao cấp chống nước"
+    ]
+   ],
+   "secs": 0.0
+  },
+  "ao_cotton": {
+   "title": "Áo thun nam cotton 100%",
+   "clean": "Áo thun nam cotton 100%",
+   "query": "Áo thun nam cotton 100%",
+   "qty": 1,
+   "condition": "new",
+   "price": 200000,
+   "low": 140000,
+   "high": 315000,
+   "confidence": "low",
+   "n": 35,
+   "product": "Áo thun nam",
+   "match_note": "Chưa đủ dữ liệu đúng chất liệu cotton 100% — đang tham khảo sản phẩm cùng loại khác chất liệu, giá có thể chênh nhiều.",
+   "crawled": false,
+   "issues": [],
+   "comps": [
+    [
+     "tiki",
+     139000,
+     "COMBO 2 ÁO THUN NAM - COTTON"
+    ],
+    [
+     "tiki",
+     143000,
+     "ÁO THUN NAM"
+    ],
+    [
+     "tiki",
+     298450,
+     "ÁO THUN NAM COTTON PHỐI SỌC"
+    ],
+    [
+     "tiki",
+     304750,
+     "Áo thun nam trung niên cotton 100% cực tốt"
+    ]
+   ],
+   "secs": 0.0
+  },
+  "ao_poly": {
+   "title": "Áo thun nam polyester",
+   "clean": "Áo thun nam polyester",
+   "query": "Áo thun nam polyester",
+   "qty": 1,
+   "condition": "new",
+   "price": 230000,
+   "low": 150000,
+   "high": 325000,
+   "confidence": "low",
+   "n": 33,
+   "product": "Áo thun nam",
+   "match_note": "Chưa đủ dữ liệu đúng chất liệu polyester — đang tham khảo sản phẩm cùng loại khác chất liệu, giá có thể chênh nhiều.",
+   "crawled": false,
+   "issues": [],
+   "comps": [
+    [
+     "tiki",
+     143000,
+     "ÁO THUN NAM"
+    ],
+    [
+     "tiki",
+     371950,
+     "Áo Thun Nam Nhiều Mẫu"
+    ],
+    [
+     "tiki",
+     310000,
+     "Áo thun nam có cổ NS012"
+    ],
+    [
+     "tiki_fresh",
+     361450,
+     "ÁO THUN NAM CỔ BẺ"
+    ]
+   ],
+   "secs": 0.0
+  },
+  "somi_lua": {
+   "title": "Áo sơ mi nữ lụa tơ tằm",
+   "clean": "Áo sơ mi nữ lụa tơ tằm",
+   "query": "Áo sơ mi nữ lụa tơ tằm",
+   "qty": 1,
+   "condition": "new",
+   "price": 0,
+   "low": 0,
+   "high": 0,
+   "confidence": "none",
+   "n": 0,
+   "product": null,
+   "match_note": null,
+   "crawled": false,
+   "issues": [],
+   "comps": [],
+   "secs": 0.0
+  },
+  "somi_voan": {
+   "title": "Áo sơ mi nữ voan",
+   "clean": "Áo sơ mi nữ voan",
+   "query": "Áo sơ mi nữ voan",
+   "qty": 1,
+   "condition": "new",
+   "price": 220000,
+   "low": 120000,
+   "high": 310000,
+   "confidence": "low",
+   "n": 35,
+   "product": "Áo sơ mi",
+   "match_note": "Chưa đủ dữ liệu đúng chất liệu voan — đang tham khảo sản phẩm cùng loại khác chất liệu, giá có thể chênh nhiều.",
+   "crawled": false,
+   "issues": [],
+   "comps": [
+    [
+     "tiki",
+     269000,
+     "Áo sơ mi nữ tay dài"
+    ],
+    [
+     "tiki",
+     117000,
+     "Áo Sơ Mi Sọc Janet"
+    ],
+    [
+     "tiki",
+     130000,
+     "Áo sơ mi Nam công sở"
+    ],
+    [
+     "tiki_fresh",
+     250000,
+     "Áo sơ mi đũi Haint Boutique, Áo sơ mi nữ cổ V xinh phong cách vitage S"
+    ]
+   ],
+   "secs": 0.1
+  },
+  "khan_lua": {
+   "title": "Khăn lụa tơ tằm",
+   "clean": "Khăn lụa tơ tằm",
+   "query": "Khăn lụa tơ tằm",
+   "qty": 1,
+   "condition": "new",
+   "price": 0,
+   "low": 0,
+   "high": 0,
+   "confidence": "none",
+   "n": 1,
+   "product": "Khăn lụa tơ tằm",
+   "match_note": null,
+   "crawled": false,
+   "issues": [],
+   "comps": [
+    [
+     "tiki",
+     35000,
+     "Khăn lụa tơ tăm vuông Palacesilk, mềm mượt & nữ tính"
+    ]
+   ],
+   "secs": 0.0
+  },
+  "khan_len": {
+   "title": "Khăn len quàng cổ",
+   "clean": "Khăn len quàng cổ",
+   "query": "Khăn len quàng cổ",
+   "qty": 1,
+   "condition": "new",
+   "price": 59000,
+   "low": 59000,
+   "high": 64000,
+   "confidence": "low",
+   "n": 4,
+   "product": "Khăn len quàng cổ",
+   "match_note": null,
+   "crawled": false,
+   "issues": [],
+   "comps": [
+    [
+     "tiki",
+     59000,
+     "Khăn len quàng cổ nữ"
+    ],
+    [
+     "tiki",
+     65000,
+     "Khăn Len Quàng Cổ Nam Nữ Khăn Len Đôi Quàng Cổ Tặng Quà Noel Camcamvin"
+    ],
+    [
+     "tiki",
+     65000,
+     "Khăn Len Quàng Cổ Nam Nữ Khăn Tag Handmade Mùa Đông Dày Ấm - Camcamvin"
+    ],
+    [
+     "tiki",
+     59000,
+     "KHĂN LEN QUÀNG CỔ SIÊU MỀM MỊN ẤM ÁP PHONG CÁCH THỜI TRANG HÀN QUỐC NA"
+    ]
+   ],
+   "secs": 0.0
+  },
+  "ao_dai": {
+   "title": "Áo dài lụa truyền thống",
+   "clean": "Áo dài lụa truyền thống",
+   "query": "Áo dài lụa truyền thống",
+   "qty": 1,
+   "condition": "new",
+   "price": 0,
+   "low": 0,
+   "high": 0,
+   "confidence": "none",
+   "n": 0,
+   "product": null,
+   "match_note": null,
+   "crawled": false,
+   "issues": [],
+   "comps": [],
+   "secs": 0.0
+  },
+  "non_la": {
+   "title": "Nón lá Huế",
+   "clean": "Nón lá Huế",
+   "query": "Nón lá Huế",
+   "qty": 1,
+   "condition": "new",
+   "price": 0,
+   "low": 0,
+   "high": 0,
+   "confidence": "none",
+   "n": 0,
+   "product": null,
+   "match_note": null,
+   "crawled": false,
+   "issues": [],
+   "comps": [],
+   "secs": 0.0
+  },
+  "nhan_bac": {
+   "title": "Nhẫn bạc 925 nữ",
+   "clean": "Nhẫn bạc 925 nữ",
+   "query": "Nhẫn bạc 925 nữ",
+   "qty": 1,
+   "condition": "new",
+   "price": 0,
+   "low": 0,
+   "high": 0,
+   "confidence": "none",
+   "n": 0,
+   "product": null,
+   "match_note": null,
+   "crawled": false,
+   "issues": [],
+   "comps": [],
+   "secs": 0.0
+  },
+  "nhan_hopkim": {
+   "title": "Nhẫn hợp kim nữ",
+   "clean": "Nhẫn hợp kim nữ",
+   "query": "Nhẫn hợp kim nữ",
+   "qty": 1,
+   "condition": "new",
+   "price": 0,
+   "low": 0,
+   "high": 0,
+   "confidence": "none",
+   "n": 0,
+   "product": null,
+   "match_note": null,
+   "crawled": false,
+   "issues": [],
+   "comps": [],
+   "secs": 0.0
+  },
+  "daychuyen_vang": {
+   "title": "Dây chuyền vàng 18k nữ",
+   "clean": "Dây chuyền vàng 18k nữ",
+   "query": "Dây chuyền vàng 18k nữ",
+   "qty": 1,
+   "condition": "new",
+   "price": 0,
+   "low": 0,
+   "high": 0,
+   "confidence": "none",
+   "n": 0,
+   "product": null,
+   "match_note": null,
+   "crawled": false,
+   "issues": [],
+   "comps": [],
+   "secs": 0.0
+  },
+  "daychuyen_bac": {
+   "title": "Dây chuyền bạc 925 nữ",
+   "clean": "Dây chuyền bạc 925 nữ",
+   "query": "Dây chuyền bạc 925 nữ",
+   "qty": 1,
+   "condition": "new",
+   "price": 0,
+   "low": 0,
+   "high": 0,
+   "confidence": "none",
+   "n": 0,
+   "product": null,
+   "match_note": null,
+   "crawled": false,
+   "issues": [],
+   "comps": [],
+   "secs": 0.0
+  },
+  "vong_tramhuong": {
+   "title": "Vòng tay trầm hương",
+   "clean": "Vòng tay trầm hương",
+   "query": "Vòng tay trầm hương",
+   "qty": 1,
+   "condition": "new",
+   "price": 0,
+   "low": 0,
+   "high": 0,
+   "confidence": "none",
+   "n": 0,
+   "product": null,
+   "match_note": null,
+   "crawled": false,
+   "issues": [],
+   "comps": [],
+   "secs": 0.0
+  },
+  "binh_elmich": {
+   "title": "Bình giữ nhiệt Elmich 500ml",
+   "clean": "Bình giữ nhiệt Elmich 500ml",
+   "query": "Bình giữ nhiệt Elmich 500ml",
+   "qty": 1,
+   "condition": "new",
+   "price": 315000,
+   "low": 200000,
+   "high": 380000,
+   "confidence": "high",
+   "n": 13,
+   "product": "Bình giữ nhiệt",
+   "match_note": null,
+   "crawled": false,
+   "issues": [],
+   "comps": [
+    [
+     "tiki",
+     495720,
+     "Bình giữ nhiệt inox 304 Elmich EL8378, EL8379"
+    ],
+    [
+     "tiki",
+     194000,
+     "Bình giữ nhiệt Inox 304 Elmich EL-3686OL dung tích 500ml"
+    ],
+    [
+     "tiki",
+     367000,
+     "Bình giữ nhiệt inox 316 Elmich EL8306, dung tích 500ml - Hàng chính hã"
+    ],
+    [
+     "tiki",
+     302000,
+     "Bình giữ nhiệt inox 304 Elmich EL8382 dung tích 810ml"
+    ]
+   ],
+   "secs": 0.0
+  },
+  "binh_inox": {
+   "title": "Bình giữ nhiệt inox 500ml",
+   "clean": "Bình giữ nhiệt inox 500ml",
+   "query": "Bình giữ nhiệt inox 500ml",
+   "qty": 1,
+   "condition": "new",
+   "price": 460000,
+   "low": 380000,
+   "high": 485000,
+   "confidence": "low",
+   "n": 12,
+   "product": "Bình giữ nhiệt",
+   "match_note": "Chưa đủ dữ liệu đúng chất liệu inox — đang tham khảo sản phẩm cùng loại khác chất liệu, giá có thể chênh nhiều.",
+   "crawled": false,
+   "issues": [],
+   "comps": [
+    [
+     "tiki",
+     495720,
+     "Bình giữ nhiệt inox 304 Elmich EL8378, EL8379"
+    ],
+    [
+     "tiki",
+     482300,
+     "Bình giữ nhiệt Slo 2in1 with tumbler LocknLock LHC4332 (Bình giữ nhiệt"
+    ],
+    [
+     "tiki",
+     350000,
+     "Bình giữ nhiệt Tiger MCT-K050 - HÀNG CHÍNH HÃNG"
+    ],
+    [
+     "tiki",
+     465850,
+     "Bình giữ nhiệt LocknLock Metro King 820ml LHC4326"
+    ]
+   ],
+   "secs": 0.0
+  },
+  "noi_sharp": {
+   "title": "Nồi cơm điện Sharp 1.8L",
+   "clean": "Nồi cơm điện Sharp 1.8L",
+   "query": "Nồi cơm điện Sharp 1.8L",
+   "qty": 1,
+   "condition": "new",
+   "price": 0,
+   "low": 0,
+   "high": 0,
+   "confidence": "none",
+   "n": 0,
+   "product": "Nồi",
+   "match_note": null,
+   "crawled": false,
+   "issues": [],
+   "comps": [],
+   "secs": 0.0
+  },
+  "noi_sunhouse": {
+   "title": "Nồi cơm điện Sunhouse 1.8L",
+   "clean": "Nồi cơm điện Sunhouse 1.8L",
+   "query": "Nồi cơm điện Sunhouse 1.8L",
+   "qty": 1,
+   "condition": "new",
+   "price": 0,
+   "low": 0,
+   "high": 0,
+   "confidence": "none",
+   "n": 0,
+   "product": "Nồi",
+   "match_note": null,
+   "crawled": false,
+   "issues": [],
+   "comps": [],
+   "secs": 0.1
+  },
+  "chao_tefal": {
+   "title": "Chảo chống dính Tefal 24cm",
+   "clean": "Chảo chống dính Tefal 24cm",
+   "query": "Chảo chống dính Tefal 24cm",
+   "qty": 1,
+   "condition": "new",
+   "price": 295000,
+   "low": 240000,
+   "high": 395000,
+   "confidence": "low",
+   "n": 20,
+   "product": "Chảo chống dính",
+   "match_note": "Chưa đủ dữ liệu đúng thương hiệu Tefal — đang tham khảo sản phẩm cùng loại khác thương hiệu, giá có thể chênh nhiều.",
+   "crawled": false,
+   "issues": [],
+   "comps": [
+    [
+     "tiki",
+     238000,
+     "Chảo chống dính Elmich EL4718OL"
+    ],
+    [
+     "tiki",
+     247000,
+     "Chảo chống dính Elmich classic EL5970BE"
+    ],
+    [
+     "tiki",
+     200000,
+     "Chảo chống dính Elmich Basic EL5952GR - Hàng chính hãng"
+    ],
+    [
+     "tiki",
+     194400,
+     "Chảo chống dính Elmich EL5972 - EL5972GY (Xanh mint)"
+    ]
+   ],
+   "secs": 0.0
+  },
+  "chao_noname": {
+   "title": "Chảo chống dính 24cm",
+   "clean": "Chảo chống dính 24cm",
+   "query": "Chảo chống dính 24cm",
+   "qty": 1,
+   "condition": "new",
+   "price": 245000,
+   "low": 240000,
+   "high": 250000,
+   "confidence": "low",
+   "n": 3,
+   "product": "Chảo chống dính",
+   "match_note": null,
+   "crawled": false,
+   "issues": [],
+   "comps": [
+    [
+     "tiki",
+     238000,
+     "Chảo chống dính Elmich EL4718OL"
+    ],
+    [
+     "tiki",
+     247000,
+     "Chảo chống dính Elmich classic EL5970BE"
+    ],
+    [
+     "tiki",
+     251000,
+     "Chảo chống dính Ceramic elmich Olive EL5984OV"
+    ]
+   ],
+   "secs": 0.0
+  },
+  "coc_su": {
+   "title": "Cốc sứ Bát Tràng vẽ tay",
+   "clean": "Cốc sứ Bát Tràng vẽ tay",
+   "query": "Cốc sứ Bát Tràng vẽ tay",
+   "qty": 1,
+   "condition": "new",
+   "price": 0,
+   "low": 0,
+   "high": 0,
+   "confidence": "none",
+   "n": 0,
+   "product": "Cốc",
+   "match_note": null,
+   "crawled": false,
+   "issues": [],
+   "comps": [],
+   "secs": 0.0
+  },
+  "coc_thuytinh": {
+   "title": "Cốc thủy tinh uống nước",
+   "clean": "Cốc thủy tinh uống nước",
+   "query": "Cốc thủy tinh uống nước",
+   "qty": 1,
+   "condition": "new",
+   "price": 0,
+   "low": 0,
+   "high": 0,
+   "confidence": "none",
+   "n": 2,
+   "product": "Thủy tinh",
+   "match_note": null,
+   "crawled": false,
+   "issues": [],
+   "comps": [
+    [
+     "tiki_fresh",
+     40250,
+     "Cốc Thủy Tinh Decor | Cốc vàng Dubai size to họa tiết Ả Rập | Ly uống "
+    ],
+    [
+     "tiki",
+     228000,
+     "Cốc nước thủy tinh Elmich EL-8351 dung tích 400ml"
+    ]
+   ],
+   "secs": 0.1
+  },
+  "bat_gom": {
+   "title": "Bát gốm Bát Tràng",
+   "clean": "Bát gốm Bát Tràng",
+   "query": "Bát gốm Bát Tràng",
+   "qty": 1,
+   "condition": "new",
+   "price": 0,
+   "low": 0,
+   "high": 0,
+   "confidence": "none",
+   "n": 2,
+   "product": "Bát",
+   "match_note": null,
+   "crawled": false,
+   "issues": [],
+   "comps": [
+    [
+     "tiki",
+     1190000,
+     "Bật Lửa Zippo Venetian Chrome 352"
+    ],
+    [
+     "tiki",
+     1065000,
+     "Bật lửa Zippo 28496 –Bật lửa Zippo Armor Tumbled Brass"
+    ]
+   ],
+   "secs": 0.2
+  },
+  "bat_melamine": {
+   "title": "Bát nhựa melamine",
+   "clean": "Bát nhựa melamine",
+   "query": "Bát nhựa melamine",
+   "qty": 1,
+   "condition": "new",
+   "price": 1170000,
+   "low": 1090000,
+   "high": 1770000,
+   "confidence": "low",
+   "n": 3,
+   "product": "Bát",
+   "match_note": "Chưa đủ dữ liệu đúng chất liệu melamine — đang tham khảo sản phẩm cùng loại khác chất liệu, giá có thể chênh nhiều.",
+   "crawled": false,
+   "issues": [],
+   "comps": [
+    [
+     "tiki",
+     1190000,
+     "Bật Lửa Zippo Venetian Chrome 352"
+    ],
+    [
+     "tiki",
+     1065000,
+     "Bật lửa Zippo 28496 –Bật lửa Zippo Armor Tumbled Brass"
+    ],
+    [
+     "tiki_fresh",
+     2341000,
+     "Bat Wings Hoodie, Oversized Washed Black Gothic Pullover with White Ba"
+    ]
+   ],
+   "secs": 0.1
+  },
+  "thot_nghien": {
+   "title": "Thớt gỗ nghiến",
+   "clean": "Thớt gỗ nghiến",
+   "query": "Thớt gỗ nghiến",
+   "qty": 1,
+   "condition": "new",
+   "price": 0,
+   "low": 0,
+   "high": 0,
+   "confidence": "none",
+   "n": 0,
+   "product": null,
+   "match_note": null,
+   "crawled": false,
+   "issues": [],
+   "comps": [],
+   "secs": 0.0
+  },
+  "thot_nhua": {
+   "title": "Thớt nhựa",
+   "clean": "Thớt nhựa",
+   "query": "Thớt nhựa",
+   "qty": 1,
+   "condition": "new",
+   "price": 0,
+   "low": 0,
+   "high": 0,
+   "confidence": "none",
+   "n": 2,
+   "product": "Thớt",
+   "match_note": null,
+   "crawled": false,
+   "issues": [],
+   "comps": [
+    [
+     "tiki",
+     81000,
+     "Thớt tre tự nhiên Sunhouse KS-CH3020B"
+    ],
+    [
+     "tiki",
+     520000,
+     "Thớt gỗ óc chó nhập khẩu Mỹ - bày pizza dùng trang trí/ chụp hình (đủ "
+    ]
+   ],
+   "secs": 0.1
+  },
+  "ban_occho": {
+   "title": "Bàn gỗ óc chó",
+   "clean": "Bàn gỗ óc chó",
+   "query": "Bàn gỗ óc chó",
+   "qty": 1,
+   "condition": "new",
+   "price": 0,
+   "low": 0,
+   "high": 0,
+   "confidence": "none",
+   "n": 0,
+   "product": null,
+   "match_note": null,
+   "crawled": false,
+   "issues": [],
+   "comps": [],
+   "secs": 0.0
+  },
+  "ban_thong": {
+   "title": "Bàn gỗ thông",
+   "clean": "Bàn gỗ thông",
+   "query": "Bàn gỗ thông",
+   "qty": 1,
+   "condition": "new",
+   "price": 47000,
+   "low": 35000,
+   "high": 65000,
+   "confidence": "low",
+   "n": 6,
+   "product": "Bàn",
+   "match_note": "Chưa đủ dữ liệu đúng chất liệu gỗ thông — đang tham khảo sản phẩm cùng loại khác chất liệu, giá có thể chênh nhiều.",
+   "crawled": false,
+   "issues": [],
+   "comps": [
+    [
+     "tiki",
+     35730,
+     "Bàn chải đánh giày Yuppies nhập khẩu Malaysia; thân gỗ nhẹ, lông mềm; "
+    ],
+    [
+     "tiki",
+     35000,
+     "Bàn chải thông mình chữ U cho bé - chất liệu Silicon"
+    ],
+    [
+     "tiki",
+     55000,
+     "Bàn chải gỗ đánh giày lông heo thật XIMO (XBCDG04)"
+    ],
+    [
+     "tiki",
+     30000,
+     "Bàn chải lông heo gỗ sồi đa năng cho giày dép, nội thất… BANCHAI1"
+    ]
+   ],
+   "secs": 0.1
+  },
+  "ghe_may": {
+   "title": "Ghế mây đan",
+   "clean": "Ghế mây đan",
+   "query": "Ghế mây đan",
+   "qty": 1,
+   "condition": "new",
+   "price": 2200000,
+   "low": 1820000,
+   "high": 3060000,
+   "confidence": "low",
+   "n": 6,
+   "product": "Ghế",
+   "match_note": "Chưa đủ dữ liệu đúng chất liệu mây — đang tham khảo sản phẩm cùng loại khác chất liệu, giá có thể chênh nhiều.",
+   "crawled": false,
+   "issues": [],
+   "comps": [
+    [
+     "tiki",
+     2269000,
+     "Ghế đi giày kiêm ghế ngồi 10"
+    ],
+    [
+     "tiki",
+     3828000,
+     "Ghế đi giày kiêm ghế ngồi 05"
+    ],
+    [
+     "tiki",
+     2145000,
+     "Ghế đi giày kiêm ghế ngồi chờ HP24"
+    ],
+    [
+     "tiki",
+     1975000,
+     "Ghế đi giày kiêm ghế ngồi chờ HP25"
+    ]
+   ],
+   "secs": 0.1
+  },
+  "ghe_nhua": {
+   "title": "Ghế nhựa",
+   "clean": "Ghế nhựa",
+   "query": "Ghế nhựa",
+   "qty": 1,
+   "condition": "new",
+   "price": 1010000,
+   "low": 205000,
+   "high": 2140000,
+   "confidence": "low",
+   "n": 27,
+   "product": "Ghế",
+   "match_note": "Chưa đủ dữ liệu đúng chất liệu nhựa — đang tham khảo sản phẩm cùng loại khác chất liệu, giá có thể chênh nhiều.",
+   "crawled": false,
+   "issues": [],
+   "comps": [
+    [
+     "tiki",
+     2269000,
+     "Ghế đi giày kiêm ghế ngồi 10"
+    ],
+    [
+     "tiki",
+     3828000,
+     "Ghế đi giày kiêm ghế ngồi 05"
+    ],
+    [
+     "tiki",
+     2145000,
+     "Ghế đi giày kiêm ghế ngồi chờ HP24"
+    ],
+    [
+     "tiki",
+     1975000,
+     "Ghế đi giày kiêm ghế ngồi chờ HP25"
+    ]
+   ],
+   "secs": 0.1
+  },
+  "nen_daunanh": {
+   "title": "Nến thơm sáp đậu nành",
+   "clean": "Nến thơm sáp đậu nành",
+   "query": "Nến thơm sáp đậu nành",
+   "qty": 1,
+   "condition": "new",
+   "price": 44000,
+   "low": 31000,
+   "high": 65000,
+   "confidence": "low",
+   "n": 6,
+   "product": "Nến thơm",
+   "match_note": "Chưa đủ dữ liệu đúng chất liệu sáp đậu nành — đang tham khảo sản phẩm cùng loại khác chất liệu, giá có thể chênh nhiều.",
+   "crawled": false,
+   "issues": [],
+   "comps": [
+    [
+     "tiki_fresh",
+     39000,
+     "Nến thơm hoa khô thiên nhiên, sáp nến thơm phòng cao cấp giao màu, hìn"
+    ],
+    [
+     "tiki_fresh",
+     46000,
+     "Nến thơm trụ tròn D6H6 Miss Candle MIC0826 6 x 6 cm"
+    ],
+    [
+     "tiki_fresh",
+     17600,
+     "[10 màu] Nến thơm nến nổi thả nước EDC4526 5.6 x 2.5 cm cháy 7 giờ (Lự"
+    ],
+    [
+     "tiki_fresh",
+     70000,
+     "Nến thơm trụ tròn D6H10 Miss Candle EDC0542 (6 x 10 cm)"
+    ]
+   ],
+   "secs": 0.1
+  },
+  "nen_parafin": {
+   "title": "Nến thơm sáp parafin",
+   "clean": "Nến thơm sáp parafin",
+   "query": "Nến thơm sáp parafin",
+   "qty": 1,
+   "condition": "new",
+   "price": 44000,
+   "low": 31000,
+   "high": 65000,
+   "confidence": "low",
+   "n": 6,
+   "product": "Nến thơm",
+   "match_note": "Chưa đủ dữ liệu đúng chất liệu sáp parafin — đang tham khảo sản phẩm cùng loại khác chất liệu, giá có thể chênh nhiều.",
+   "crawled": false,
+   "issues": [],
+   "comps": [
+    [
+     "tiki_fresh",
+     39000,
+     "Nến thơm hoa khô thiên nhiên, sáp nến thơm phòng cao cấp giao màu, hìn"
+    ],
+    [
+     "tiki_fresh",
+     46000,
+     "Nến thơm trụ tròn D6H6 Miss Candle MIC0826 6 x 6 cm"
+    ],
+    [
+     "tiki_fresh",
+     17600,
+     "[10 màu] Nến thơm nến nổi thả nước EDC4526 5.6 x 2.5 cm cháy 7 giờ (Lự"
+    ],
+    [
+     "tiki_fresh",
+     70000,
+     "Nến thơm trụ tròn D6H10 Miss Candle EDC0542 (6 x 10 cm)"
+    ]
+   ],
+   "secs": 0.0
+  },
+  "tranh_theu": {
+   "title": "Tranh thêu tay hoa sen",
+   "clean": "Tranh thêu tay hoa sen",
+   "query": "Tranh thêu tay hoa sen",
+   "qty": 1,
+   "condition": "new",
+   "price": 385000,
+   "low": 280000,
+   "high": 595000,
+   "confidence": "medium",
+   "n": 6,
+   "product": "Tranh",
+   "match_note": null,
+   "crawled": false,
+   "issues": [],
+   "comps": [
+    [
+     "tiki_fresh",
+     550000,
+     "Tranh Canvas Treo Tường Trang Trí - Hoa Sen"
+    ],
+    [
+     "tiki_fresh",
+     620000,
+     "Tranh, tranh treo tường PP_231"
+    ],
+    [
+     "tiki_fresh",
+     280000,
+     "Tranh, tranh treo tường PP_191"
+    ],
+    [
+     "tiki_fresh",
+     620000,
+     "Tranh, tranh treo tường PP_207"
+    ]
+   ],
+   "secs": 0.0
+  },
+  "tranh_canvas": {
+   "title": "Tranh canvas treo tường",
+   "clean": "Tranh canvas treo tường",
+   "query": "Tranh canvas treo tường",
+   "qty": 1,
+   "condition": "new",
+   "price": 185000,
+   "low": 175000,
+   "high": 485000,
+   "confidence": "low",
+   "n": 4,
+   "product": "Tranh canvas",
+   "match_note": null,
+   "crawled": false,
+   "issues": [],
+   "comps": [
+    [
+     "tiki_fresh",
+     175000,
+     "Tranh canvas treo tường  - lọ hoa xanh"
+    ],
+    [
+     "tiki_fresh",
+     550000,
+     "Tranh Canvas Treo Tường Trang Trí - Hoa Sen"
+    ],
+    [
+     "tiki_fresh",
+     450000,
+     "Tranh canvas treo phòng ăn"
+    ],
+    [
+     "vietcraft",
+     180000,
+     "Tranh Canvas Đèn Lồng Phố Hội Về Đêm Treo Tường Phòng Khách Phong Cách"
+    ]
+   ],
+   "secs": 0.0
+  },
+  "gio_coi": {
+   "title": "Giỏ cói đan tay",
+   "clean": "Giỏ cói đan tay",
+   "query": "Giỏ cói đan tay",
+   "qty": 1,
+   "condition": "new",
+   "price": 155000,
+   "low": 125000,
+   "high": 185000,
+   "confidence": "low",
+   "n": 3,
+   "product": "Giỏ cói",
+   "match_note": null,
+   "crawled": false,
+   "issues": [],
+   "comps": [
+    [
+     "tiki",
+     125000,
+     "giỏ cói, làn cói xách tay, đeo vai"
+    ],
+    [
+     "tiki",
+     180000,
+     "Giỏ cói thưa size lớn tiệm nhà Sakj"
+    ],
+    [
+     "tiki",
+     200000,
+     "Giỏ cói mề gà hình bán nguyệt size lớn Tiệm nhà Sakj"
+    ]
+   ],
+   "secs": 0.0
+  },
+  "gio_nhua": {
+   "title": "Giỏ nhựa đựng đồ",
+   "clean": "Giỏ nhựa đựng đồ",
+   "query": "Giỏ nhựa đựng đồ",
+   "qty": 1,
+   "condition": "new",
+   "price": 0,
+   "low": 0,
+   "high": 0,
+   "confidence": "none",
+   "n": 2,
+   "product": "Giỏ",
+   "match_note": null,
+   "crawled": false,
+   "issues": [],
+   "comps": [
+    [
+     "tiki",
+     18900,
+     "Giỏ vải bố đựng đồ cá nhân văn phòng Lớn - giao ngẫu nhiên"
+    ],
+    [
+     "tiki_fresh",
+     222600,
+     "Giỏ Mây Cỡ Lớn Đựng Đồ Đa Năng Decor Trang Trí Vintage, Rổ Cói Đựng Qu"
+    ]
+   ],
+   "secs": 0.1
+  },
+  "den_long": {
+   "title": "Đèn lồng Hội An",
+   "clean": "Đèn lồng Hội An",
+   "query": "Đèn lồng Hội An",
+   "qty": 1,
+   "condition": "new",
+   "price": 0,
+   "low": 0,
+   "high": 0,
+   "confidence": "none",
+   "n": 0,
+   "product": null,
+   "match_note": null,
+   "crawled": false,
+   "issues": [],
+   "comps": [],
+   "secs": 0.0
+  },
+  "tuong_go": {
+   "title": "Tượng gỗ phong thủy",
+   "clean": "Tượng gỗ phong thủy",
+   "query": "Tượng gỗ phong thủy",
+   "qty": 1,
+   "condition": "new",
+   "price": 0,
+   "low": 0,
+   "high": 0,
+   "confidence": "none",
+   "n": 0,
+   "product": "Tượng",
+   "match_note": null,
+   "crawled": false,
+   "issues": [],
+   "comps": [],
+   "secs": 0.1
+  },
+  "tui_coi": {
+   "title": "Túi cói đi biển",
+   "clean": "Túi cói đi biển",
+   "query": "Túi cói đi biển",
+   "qty": 1,
+   "condition": "new",
+   "price": 57000,
+   "low": 44000,
+   "high": 120000,
+   "confidence": "medium",
+   "n": 13,
+   "product": "Túi cói đi biển",
+   "match_note": null,
+   "crawled": false,
+   "issues": [],
+   "comps": [
+    [
+     "tiki",
+     208000,
+     "TÚI CÓI ĐI BIỂN TOTE THẮT NƠ DỄ THƯƠNG P1111"
+    ],
+    [
+     "tiki",
+     43691,
+     "TÚI CÓI ĐI BIỂN, TÚI CÓI MERCI TÚI HOT TREND ĐI CHƠI, ĐI BIỂN, ĐI LÀM."
+    ],
+    [
+     "tiki",
+     128000,
+     "Túi cói đi biển Say No - Túi cói Vintage"
+    ],
+    [
+     "tiki",
+     59888,
+     "Túi Cói Đi Du Lịch Merci Sang Chảnh,Túi Cói Đi Biển Siêu Hot"
+    ]
+   ],
+   "secs": 0.0
+  },
+  "ip17pm": {
+   "title": "iPhone 17 Pro Max",
+   "clean": "iPhone 17 Pro Max",
+   "query": "iPhone 17 Pro Max",
+   "qty": 1,
+   "condition": "new",
+   "price": 0,
+   "low": 0,
+   "high": 0,
+   "confidence": "none",
+   "n": 0,
+   "product": null,
+   "match_note": "Chưa có dữ liệu giá đúng mẫu \"iphone 17 pro max\" — đang tham khảo sản phẩm cùng hãng/cùng loại, giá có thể chênh nhiều so với đúng mẫu.",
+   "crawled": false,
+   "issues": [],
+   "comps": [],
+   "secs": 0.0
+  },
+  "ip17p": {
+   "title": "iPhone 17 Pro",
+   "clean": "iPhone 17 Pro",
+   "query": "iPhone 17 Pro",
+   "qty": 1,
+   "condition": "new",
+   "price": 0,
+   "low": 0,
+   "high": 0,
+   "confidence": "none",
+   "n": 0,
+   "product": null,
+   "match_note": "Chưa có dữ liệu giá đúng mẫu \"iphone 17 pro\" — đang tham khảo sản phẩm cùng hãng/cùng loại, giá có thể chênh nhiều so với đúng mẫu.",
+   "crawled": false,
+   "issues": [],
+   "comps": [],
+   "secs": 0.0
+  },
+  "ip17": {
+   "title": "iPhone 17",
+   "clean": "iPhone 17",
+   "query": "iPhone 17",
+   "qty": 1,
+   "condition": "new",
+   "price": 0,
+   "low": 0,
+   "high": 0,
+   "confidence": "none",
+   "n": 1,
+   "product": "Iphone",
+   "match_note": null,
+   "crawled": false,
+   "issues": [
+    "Tiêu đề quá ngắn — ghi rõ loại sản phẩm, thương hiệu/mẫu, chất liệu, kích thước để có giá gợi ý sát hơn."
+   ],
+   "comps": [
+    [
+     "vietcraft",
+     29074500,
+     "Điện thoại Apple iPhone 17 256GB (Chip A19 | RAM 8GB | Màn hình 6.3\" 1"
+    ]
+   ],
+   "secs": 0.0
+  },
+  "ss_s25u": {
+   "title": "Samsung Galaxy S25 Ultra",
+   "clean": "Samsung Galaxy S25 Ultra",
+   "query": "Samsung Galaxy S25 Ultra",
+   "qty": 1,
+   "condition": "new",
+   "price": 0,
+   "low": 0,
+   "high": 0,
+   "confidence": "none",
+   "n": 0,
+   "product": null,
+   "match_note": "Chưa có dữ liệu giá đúng mẫu \"samsung galaxy s25 ultra\" — đang tham khảo sản phẩm cùng hãng/cùng loại, giá có thể chênh nhiều so với đúng mẫu.",
+   "crawled": false,
+   "issues": [],
+   "comps": [],
+   "secs": 0.0
+  },
+  "ss_a17": {
+   "title": "Samsung Galaxy A17",
+   "clean": "Samsung Galaxy A17",
+   "query": "Samsung Galaxy A17",
+   "qty": 1,
+   "condition": "new",
+   "price": 5810000,
+   "low": 5480000,
+   "high": 6370000,
+   "confidence": "low",
+   "n": 3,
+   "product": "Samsung Galaxy A17",
+   "match_note": null,
+   "crawled": false,
+   "issues": [],
+   "comps": [
+    [
+     "tiki_fresh",
+     5779000,
+     "Điện Thoại Samsung Galaxy A17 8GB/128GB - Hàng Chính Hãng"
+    ],
+    [
+     "tiki_fresh",
+     6579000,
+     "Điện Thoại Samsung Galaxy A17 5G 8GB/128GB - Hàng Chính Hãng"
+    ],
+    [
+     "tiki_fresh",
+     5349000,
+     "Điện Thoại Samsung Galaxy A17 5G 4GB/128GB - Hàng Chính Hãng"
+    ]
+   ],
+   "secs": 0.0
+  },
+  "airpods": {
+   "title": "Tai nghe AirPods Pro 2",
+   "clean": "Tai nghe AirPods Pro 2",
+   "query": "Tai nghe AirPods Pro 2",
+   "qty": 1,
+   "condition": "new",
+   "price": 0,
+   "low": 0,
+   "high": 0,
+   "confidence": "none",
+   "n": 1,
+   "product": "Tai nghe",
+   "match_note": null,
+   "crawled": false,
+   "issues": [],
+   "comps": [
+    [
+     "tiki_fresh",
+     329000,
+     "Tai nghe điện thoại Iphone cổng Light-ning, dùng cho từ iphone 7 đến i"
+    ]
+   ],
+   "secs": 0.0
+  },
+  "tainghe_bt": {
+   "title": "Tai nghe bluetooth không dây",
+   "clean": "Tai nghe bluetooth không dây",
+   "query": "Tai nghe bluetooth không dây",
+   "qty": 1,
+   "condition": "new",
+   "price": 0,
+   "low": 0,
+   "high": 0,
+   "confidence": "none",
+   "n": 1,
+   "product": "Tai nghe",
+   "match_note": null,
+   "crawled": false,
+   "issues": [],
+   "comps": [
+    [
+     "tiki_fresh",
+     329000,
+     "Tai nghe điện thoại Iphone cổng Light-ning, dùng cho từ iphone 7 đến i"
+    ]
+   ],
+   "secs": 0.0
+  },
+  "anker": {
+   "title": "Sạc dự phòng Anker 10000mAh",
+   "clean": "Sạc dự phòng Anker 10000mAh",
+   "query": "Sạc dự phòng Anker 10000mAh",
+   "qty": 1,
+   "condition": "new",
+   "price": 0,
+   "low": 0,
+   "high": 0,
+   "confidence": "none",
+   "n": 0,
+   "product": "Sạc",
+   "match_note": null,
+   "crawled": false,
+   "issues": [],
+   "comps": [],
+   "secs": 0.1
+  },
+  "sac_noname": {
+   "title": "Sạc dự phòng 10000mAh",
+   "clean": "Sạc dự phòng 10000mAh",
+   "query": "Sạc dự phòng 10000mAh",
+   "qty": 1,
+   "condition": "new",
+   "price": 0,
+   "low": 0,
+   "high": 0,
+   "confidence": "none",
+   "n": 0,
+   "product": "Sạc",
+   "match_note": null,
+   "crawled": false,
+   "issues": [],
+   "comps": [],
+   "secs": 0.0
+  },
+  "chuot_logi": {
+   "title": "Chuột Logitech G102",
+   "clean": "Chuột Logitech G102",
+   "query": "Chuột Logitech G102",
+   "qty": 1,
+   "condition": "new",
+   "price": 0,
+   "low": 0,
+   "high": 0,
+   "confidence": "none",
+   "n": 2,
+   "product": "Chuột",
+   "match_note": null,
+   "crawled": false,
+   "issues": [],
+   "comps": [
+    [
+     "tiki_fresh",
+     350000,
+     "Chuột không dây Logitech B175 - Hàng chính hãng"
+    ],
+    [
+     "tiki_fresh",
+     199000,
+     "Chuột không dây Logitech B175 -Hàng chính hãng"
+    ]
+   ],
+   "secs": 0.0
+  },
+  "chuot_noname": {
+   "title": "Chuột không dây",
+   "clean": "Chuột không dây",
+   "query": "Chuột không dây",
+   "qty": 1,
+   "condition": "new",
+   "price": 185000,
+   "low": 110000,
+   "high": 220000,
+   "confidence": "high",
+   "n": 18,
+   "product": "Chuột không dây",
+   "match_note": null,
+   "crawled": false,
+   "issues": [],
+   "comps": [
+    [
+     "tiki_fresh",
+     62000,
+     "Chuột Không Dây Forter V181"
+    ],
+    [
+     "tiki_fresh",
+     150000,
+     "Chuột không dây Dareu LM115G - Hàng chính hãng"
+    ],
+    [
+     "tiki_fresh",
+     350000,
+     "Chuột không dây Logitech B175 - Hàng chính hãng"
+    ],
+    [
+     "tiki_fresh",
+     199000,
+     "Chuột không dây Logitech B175 -Hàng chính hãng"
+    ]
+   ],
+   "secs": 0.0
+  },
+  "op_ip17": {
+   "title": "Ốp lưng iPhone 17 Pro Max",
+   "clean": "Ốp lưng iPhone 17 Pro Max",
+   "query": "Ốp lưng iPhone 17 Pro Max",
+   "qty": 1,
+   "condition": "new",
+   "price": 350000,
+   "low": 170000,
+   "high": 465000,
+   "confidence": "medium",
+   "n": 18,
+   "product": "Ốp lưng iPhone",
+   "match_note": null,
+   "crawled": false,
+   "issues": [],
+   "comps": [
+    [
+     "tiki_fresh",
+     440000,
+     "Ốp lưng cho iPhone 17 Pro Max RINGKE Rugged Gear - Hàng Chính Hãng"
+    ],
+    [
+     "tiki_fresh",
+     410000,
+     "Ốp lưng cho iPhone 17 Pro Max / 17 Pro / 17 / Air RINGKE Onyx - Hàng C"
+    ],
+    [
+     "tiki_fresh",
+     360000,
+     "Ốp lưng cho iPhone 17 Pro Max RINGKE Air - Hàng Chính Hãng"
+    ],
+    [
+     "tiki_fresh",
+     690000,
+     "Ốp lưng cho iPhone 17 Pro Max / 17 Pro / 17 / Air RINGKE Silicone Magn"
+    ]
+   ],
+   "secs": 0.0
+  },
+  "kcn_anessa": {
+   "title": "Kem chống nắng Anessa",
+   "clean": "Kem chống nắng Anessa",
+   "query": "Kem chống nắng Anessa",
+   "qty": 1,
+   "condition": "new",
+   "price": 0,
+   "low": 0,
+   "high": 0,
+   "confidence": "none",
+   "n": 0,
+   "product": null,
+   "match_note": null,
+   "crawled": false,
+   "issues": [],
+   "comps": [],
+   "secs": 0.0
+  },
+  "kcn_noname": {
+   "title": "Kem chống nắng",
+   "clean": "Kem chống nắng",
+   "query": "Kem chống nắng",
+   "qty": 1,
+   "condition": "new",
+   "price": 0,
+   "low": 0,
+   "high": 0,
+   "confidence": "none",
+   "n": 0,
+   "product": null,
+   "match_note": null,
+   "crawled": false,
+   "issues": [],
+   "comps": [],
+   "secs": 0.0
+  },
+  "srm_laroche": {
+   "title": "Sữa rửa mặt La Roche-Posay",
+   "clean": "Sữa rửa mặt La Roche-Posay",
+   "query": "Sữa rửa mặt La Roche-Posay",
+   "qty": 1,
+   "condition": "new",
+   "price": 0,
+   "low": 0,
+   "high": 0,
+   "confidence": "none",
+   "n": 0,
+   "product": null,
+   "match_note": null,
+   "crawled": false,
+   "issues": [],
+   "comps": [],
+   "secs": 0.0
+  },
+  "son_mac": {
+   "title": "Son MAC",
+   "clean": "Son MAC",
+   "query": "Son MAC",
+   "qty": 1,
+   "condition": "new",
+   "price": 52000,
+   "low": 49000,
+   "high": 55000,
+   "confidence": "low",
+   "n": 4,
+   "product": "Son",
+   "match_note": null,
+   "crawled": false,
+   "issues": [],
+   "comps": [
+    [
+     "tiki",
+     50000,
+     "Sơn Gel Màu Trắng Sữa Hot Trend 2022-Dòng Sơn Cao Cấp B281"
+    ],
+    [
+     "tiki",
+     55000,
+     "Sơn Gel Trứng Cút Lộn Dòng Sơn B281 Cao Cấp - Chai 15ml"
+    ],
+    [
+     "tiki",
+     55000,
+     "Sơn gel đen, trắng, trắng sữa, cút lộn dòng sơn BUR cao cấp lên màu ch"
+    ],
+    [
+     "tiki",
+     48000,
+     "Sơn gel nứt B281 cao cấp , sơn nứt 2 màu đen và trắng (có bán lẻ chai "
+    ]
+   ],
+   "secs": 0.0
+  },
+  "caphe_tn": {
+   "title": "Cà phê Trung Nguyên",
+   "clean": "Cà phê Trung Nguyên",
+   "query": "Cà phê Trung Nguyên",
+   "qty": 1,
+   "condition": "new",
+   "price": 0,
+   "low": 0,
+   "high": 0,
+   "confidence": "none",
+   "n": 0,
+   "product": "Cà",
+   "match_note": null,
+   "crawled": false,
+   "issues": [],
+   "comps": [],
+   "secs": 0.0
+  },
+  "matong": {
+   "title": "Mật ong rừng",
+   "clean": "Mật ong rừng",
+   "query": "Mật ong rừng",
+   "qty": 1,
+   "condition": "new",
+   "price": 0,
+   "low": 0,
+   "high": 0,
+   "confidence": "none",
+   "n": 0,
+   "product": "Mật",
+   "match_note": null,
+   "crawled": false,
+   "issues": [],
+   "comps": [],
+   "secs": 0.0
+  },
+  "ban_combo": {
+   "title": "🔥 Combo 2 cốc sứ Bát Tràng vẽ tay FREESHIP giá rẻ",
+   "clean": "Combo 2 cốc sứ Bát Tràng vẽ tay",
+   "query": "cốc sứ Bát Tràng vẽ tay",
+   "qty": 2,
+   "condition": "new",
+   "price": 0,
+   "low": 0,
+   "high": 0,
+   "confidence": "none",
+   "n": 0,
+   "product": "Cốc",
+   "match_note": null,
+   "crawled": false,
+   "issues": [
+    "Đây là combo 2 sản phẩm: giá thị trường được tính cho 1 sản phẩm rồi nhân 2.",
+    "Đã bỏ các cụm quảng cáo không mô tả sản phẩm khi so giá: FREESHIP, giá rẻ."
+   ],
+   "comps": [],
+   "secs": 0.0
+  },
+  "ban_cu": {
+   "title": "iPhone 17 Pro Max 256GB cũ 99%",
+   "clean": "iPhone 17 Pro Max 256GB cũ 99%",
+   "query": "iPhone 17 Pro Max 256GB",
+   "qty": 1,
+   "condition": "used",
+   "price": 0,
+   "low": 0,
+   "high": 0,
+   "confidence": "none",
+   "n": 0,
+   "product": null,
+   "match_note": "Chưa có dữ liệu giá đúng mẫu \"iphone 17 pro max\" — đang tham khảo sản phẩm cùng hãng/cùng loại, giá có thể chênh nhiều so với đúng mẫu.",
+   "crawled": false,
+   "issues": [
+    "Hàng đã qua sử dụng: dữ liệu giá thị trường chủ yếu là hàng mới nên giá tham khảo sẽ CAO hơn giá bán thực tế của hàng cũ — nên đặt thấp hơn mức gợi ý."
+   ],
+   "comps": [],
+   "secs": 0.0
+  },
+  "vague": {
+   "title": "đồ đẹp",
+   "clean": "đồ đẹp",
+   "query": "đồ đẹp",
+   "qty": 1,
+   "condition": "new",
+   "price": 0,
+   "low": 0,
+   "high": 0,
+   "confidence": "none",
+   "n": 0,
+   "product": null,
+   "match_note": null,
+   "crawled": false,
+   "issues": [],
+   "comps": [],
+   "secs": 0.0
+  }
+ },
+ "pairs": [
+  {
+   "a": "tui_dabo",
+   "b": "tui_pu",
+   "why": "da bò > da PU",
+   "pa": 0,
+   "pb": 130000,
+   "status": "THIẾU GIÁ"
+  },
+  {
+   "a": "vi_dabo",
+   "b": "vi_pu",
+   "why": "da bò > da PU",
+   "pa": 205000,
+   "pb": 79000,
+   "status": "ĐÚNG"
+  },
+  {
+   "a": "giay_nike",
+   "b": "giay_noname",
+   "why": "Nike > không thương hiệu",
+   "pa": 0,
+   "pb": 120000,
+   "status": "THIẾU GIÁ"
+  },
+  {
+   "a": "dep_da",
+   "b": "dep_nhua",
+   "why": "da > nhựa",
+   "pa": 0,
+   "pb": 34000,
+   "status": "THIẾU GIÁ"
+  },
+  {
+   "a": "somi_lua",
+   "b": "somi_voan",
+   "why": "lụa tơ tằm > voan",
+   "pa": 0,
+   "pb": 220000,
+   "status": "THIẾU GIÁ"
+  },
+  {
+   "a": "khan_lua",
+   "b": "khan_len",
+   "why": "lụa tơ tằm > len",
+   "pa": 0,
+   "pb": 59000,
+   "status": "THIẾU GIÁ"
+  },
+  {
+   "a": "nhan_bac",
+   "b": "nhan_hopkim",
+   "why": "bạc 925 > hợp kim",
+   "pa": 0,
+   "pb": 0,
+   "status": "THIẾU GIÁ"
+  },
+  {
+   "a": "daychuyen_vang",
+   "b": "daychuyen_bac",
+   "why": "vàng 18k > bạc",
+   "pa": 0,
+   "pb": 0,
+   "status": "THIẾU GIÁ"
+  },
+  {
+   "a": "binh_elmich",
+   "b": "binh_inox",
+   "why": "Elmich > không thương hiệu",
+   "pa": 315000,
+   "pb": 460000,
+   "status": "SAI"
+  },
+  {
+   "a": "noi_sharp",
+   "b": "noi_sunhouse",
+   "why": "Sharp ≥ Sunhouse",
+   "pa": 0,
+   "pb": 0,
+   "status": "THIẾU GIÁ"
+  },
+  {
+   "a": "chao_tefal",
+   "b": "chao_noname",
+   "why": "Tefal > không thương hiệu",
+   "pa": 295000,
+   "pb": 245000,
+   "status": "ĐÚNG"
+  },
+  {
+   "a": "coc_su",
+   "b": "coc_thuytinh",
+   "why": "sứ vẽ tay > thủy tinh thường",
+   "pa": 0,
+   "pb": 0,
+   "status": "THIẾU GIÁ"
+  },
+  {
+   "a": "bat_gom",
+   "b": "bat_melamine",
+   "why": "gốm > melamine",
+   "pa": 0,
+   "pb": 1170000,
+   "status": "THIẾU GIÁ"
+  },
+  {
+   "a": "thot_nghien",
+   "b": "thot_nhua",
+   "why": "gỗ nghiến > nhựa",
+   "pa": 0,
+   "pb": 0,
+   "status": "THIẾU GIÁ"
+  },
+  {
+   "a": "ban_occho",
+   "b": "ban_thong",
+   "why": "gỗ óc chó > gỗ thông",
+   "pa": 0,
+   "pb": 47000,
+   "status": "THIẾU GIÁ"
+  },
+  {
+   "a": "ghe_may",
+   "b": "ghe_nhua",
+   "why": "mây > nhựa",
+   "pa": 2200000,
+   "pb": 1010000,
+   "status": "ĐÚNG"
+  },
+  {
+   "a": "nen_daunanh",
+   "b": "nen_parafin",
+   "why": "sáp đậu nành > parafin",
+   "pa": 44000,
+   "pb": 44000,
+   "status": "ĐÚNG"
+  },
+  {
+   "a": "tranh_theu",
+   "b": "tranh_canvas",
+   "why": "thêu tay > in canvas",
+   "pa": 385000,
+   "pb": 185000,
+   "status": "ĐÚNG"
+  },
+  {
+   "a": "gio_coi",
+   "b": "gio_nhua",
+   "why": "cói đan tay > nhựa",
+   "pa": 155000,
+   "pb": 0,
+   "status": "THIẾU GIÁ"
+  },
+  {
+   "a": "ip17pm",
+   "b": "ip17p",
+   "why": "Pro Max > Pro",
+   "pa": 0,
+   "pb": 0,
+   "status": "THIẾU GIÁ"
+  },
+  {
+   "a": "ip17p",
+   "b": "ip17",
+   "why": "Pro > thường",
+   "pa": 0,
+   "pb": 0,
+   "status": "THIẾU GIÁ"
+  },
+  {
+   "a": "ss_s25u",
+   "b": "ss_a17",
+   "why": "S25 Ultra > A17",
+   "pa": 0,
+   "pb": 5810000,
+   "status": "THIẾU GIÁ"
+  },
+  {
+   "a": "airpods",
+   "b": "tainghe_bt",
+   "why": "AirPods > không thương hiệu",
+   "pa": 0,
+   "pb": 0,
+   "status": "THIẾU GIÁ"
+  },
+  {
+   "a": "anker",
+   "b": "sac_noname",
+   "why": "Anker > không thương hiệu",
+   "pa": 0,
+   "pb": 0,
+   "status": "THIẾU GIÁ"
+  },
+  {
+   "a": "chuot_logi",
+   "b": "chuot_noname",
+   "why": "Logitech > không thương hiệu",
+   "pa": 0,
+   "pb": 185000,
+   "status": "THIẾU GIÁ"
+  },
+  {
+   "a": "kcn_anessa",
+   "b": "kcn_noname",
+   "why": "Anessa > không thương hiệu",
+   "pa": 0,
+   "pb": 0,
+   "status": "THIẾU GIÁ"
+  },
+  {
+   "a": "ip17pm",
+   "b": "op_ip17",
+   "why": "máy > ốp lưng của máy",
+   "pa": 0,
+   "pb": 350000,
+   "status": "THIẾU GIÁ"
+  }
+ ]
+}

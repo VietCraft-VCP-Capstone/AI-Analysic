@@ -7,6 +7,7 @@ import numpy as np
 from PIL import Image, ImageOps
 from scipy.fft import dctn
 
+from app.core.f29.checks.image_cache import Cached
 from app.core.f29.checks import make_check
 from app.core.f29.checks.dup_color import THEIRS as COLOR_ROW, color_gap, color_prints, encode
 from app.core.f29.checks.dup_owner import label, shop_names
@@ -68,6 +69,8 @@ def _phash_crop(base: Image.Image) -> int:
 
 
 def fingerprint(img: Image.Image) -> dict:
+    if isinstance(img, Cached):
+        return img.fp
     base = _hash_base(img)
     return {"sha": content_sha(img), "phash": _phash_of(base), "phash_flip": _phash_of(ImageOps.mirror(base)),
             "phash_crop": _phash_crop(base), "dhash": dhash(base), **color_prints(base)}
