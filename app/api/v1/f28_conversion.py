@@ -18,10 +18,22 @@ MART = "mart_listing_quality"
 TOI_THIEU_VIEW = 30      # dưới ngưỡng này thì tỉ lệ % là nhiễu
 
 
+def _health(id: str):
+    try:
+        from app.api.v1.f29_health import _compute_once
+        from app.core.f29.score.calculator import HealthScoreCalculator
+        calc = HealthScoreCalculator()
+        result = calc.stored_result(id, True) or _compute_once(calc, id)
+        return None if result is None or "error" in result else result
+    except Exception as e:  # noqa: BLE001
+        print(f"[f28] health {type(e).__name__}: {e}", flush=True)
+        return None
+
+
 @router.get("/api/analytics/listings/{id}/conversion", tags=["F28 · Hạt"])
 def conversion(id: str, shop_id: str = CurrentShop):
     if la_shop_live(shop_id):
-        kq = conversion_live(id, shop_id, TOI_THIEU_VIEW)
+        kq = conversion_live(id, shop_id, _health)
         return ok(*kq) if isinstance(kq, tuple) else kq
 
     l = db()["listings"].find_one({"listing_id": id}, {"_id": 0, "shop_id": 1, "title": 1})

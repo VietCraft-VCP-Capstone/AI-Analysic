@@ -10,6 +10,7 @@ REVIEW_BLAME = "mục Đánh giá thay đổi vì có đánh giá mới hoặc s
 TAG_KEY = "tags"
 TAG_WHY = "danh sách từ khóa cơ hội được cập nhật theo nhu cầu tìm kiếm và thị trường mỗi ngày."
 PEER_WHY = "các sản phẩm cùng loại trên sàn thay đổi."
+OWN_DUPLICATE = "mục Ảnh thay đổi vì có ảnh trùng với sản phẩm khác của chính shop."
 
 
 def _points(doc: Dict[str, Any]) -> Dict[str, float]:
@@ -36,7 +37,14 @@ def _biggest_change(prev: Dict[str, Any], result: Dict[str, Any]) -> Optional[st
     return key if delta[key] != 0 else None
 
 
-def _market_blame(key: str, result: Dict[str, Any]) -> str:
+def _dupes(doc: Dict[str, Any]) -> set:
+    return {c["id"] for c in doc.get("checks") or [] if c.get("id", "").startswith("duplicate_same_shop:")
+            and c.get("severity") == "warn"}
+
+
+def _market_blame(key: str, prev: Dict[str, Any], result: Dict[str, Any]) -> str:
+    if key == "image" and _dupes(prev) != _dupes(result):
+        return OWN_DUPLICATE
     if key == REVIEW_KEY:
         return REVIEW_BLAME
     why = TAG_WHY if key == TAG_KEY else PEER_WHY
@@ -59,5 +67,5 @@ def explain(prev: Optional[Dict[str, Any]], result: Dict[str, Any]) -> Optional[
     if key is None:
         return None
     text = (f"Điểm {word} từ {_num(old)} thành {_num(new)} dù bạn không sửa gì: "
-            f"{_market_blame(key, result)}")
+            f"{_market_blame(key, prev, result)}")
     return {"from": old, "to": new, "reason": "market", "factor": key, "text": text}

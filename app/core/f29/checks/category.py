@@ -14,7 +14,9 @@ TYPES: list[str] = list(TREE["types"])
 PARENT: dict[str, str] = {t: v["parent"] for t, v in TREE["types"].items()}
 GROUPS: set[str] = set(PARENT.values())
 TRAINED: frozenset[str] = frozenset(t for t in TREE["tikifashion"].values() if t) | frozenset(TREE.get("learned_extra", ()))
-VC: dict[str, str | None] = {k.lower(): v for k, v in TREE["vc_category"].items()}
+VC_ALL: dict[str, list[str]] = {k.lower(): v if isinstance(v, list) else [v] if v else []
+                                for k, v in TREE["vc_category"].items()}
+VC: dict[str, str | None] = {k: v[0] if v else None for k, v in VC_ALL.items()}
 
 
 def members(code: str) -> set[str]:
@@ -27,6 +29,10 @@ def is_trained(code: str | None) -> bool:
 
 def vc_type(category_name: str | None) -> str | None:
     return VC.get((category_name or "").strip().lower())
+
+
+def accepted(category_name: str | None) -> set[str]:
+    return {m for code in VC_ALL.get((category_name or "").strip().lower(), []) for m in members(code)}
 
 
 def _softmax(z: np.ndarray) -> np.ndarray:
@@ -95,12 +101,15 @@ def predict(img_vec, txt_vec) -> dict:
 
 IDX = {t: i for i, t in enumerate(TYPES)}
 VC_NAME: dict[str, str] = {}
-for _name, _t in TREE["vc_category"].items():
-    VC_NAME.setdefault(_t, _name)
+for _name in TREE["vc_category"]:
+    if VC[_name.lower()]:
+        VC_NAME.setdefault(VC[_name.lower()], _name)
 CAT_ID = "description_category:top3"
 B1_VERSION = "b1_type/v1"
 NA_ACTION = "Chưa đánh giá được ảnh hoặc chữ để so khớp với danh mục."
-PASS_ACTION = "Ảnh, chữ và danh mục khớp nhau."
+UNMAPPED_ACTION = "Danh mục này chưa được quy đổi sang loại hàng nên chưa kiểm được."
+PASS_ACTION = "Ảnh, tên và danh mục khớp nhau."
+LABELS: dict = json.loads((DATA / "labels.json").read_text("utf-8"))
 
 
 def _f32(v) -> np.ndarray:
@@ -132,13 +141,22 @@ def _allowed(t: str, img, txt) -> bool:
     return in_scope and not rejected
 
 
+def label(code: str | None) -> str:
+    return LABELS["types"].get(code or "", (code or "").replace("_", " "))
+
+
 def _suggest(t: str) -> str:
-    return f"Gợi ý: {VC_NAME[t]}." if t in VC_NAME else "Kiểm tra lại danh mục."
+    return f"Gợi ý: {VC_NAME[t]}." if t in VC_NAME else f"Gợi ý: chọn danh mục dành cho {label(t)}."
 
 
 def category_checks(product: dict, img, txt) -> list[dict]:
-    t = _declared(category_name(product))
-    if t is None or not _b1_ready():
+    name = category_name(product)
+    if not _b1_ready():
+        return []
+    if name and name.strip().lower() not in VC:
+        return [make_check(CAT_ID, "description", "na", {"category": name}, UNMAPPED_ACTION)]
+    t = _declared(name)
+    if t is None:
         return []
     if img is None or txt is None:
         return [make_check(CAT_ID, "description", "na", {}, NA_ACTION)]
@@ -147,9 +165,9 @@ def category_checks(product: dict, img, txt) -> list[dict]:
     names = [k for k, _ in top3]
     if not names:
         return [make_check(CAT_ID, "description", "na", {}, NA_ACTION)]
-    evidence = {"declared": t, "top3": [[k, round(p, 4)] for k, p in top3]}
-    if members(t) & set(names):
+    evidence = {"declared": t, "category": name, "top3": [[k, round(p, 4)] for k, p in top3]}
+    if accepted(name) & set(names):
         return [make_check(CAT_ID, "description", "pass", evidence, PASS_ACTION, model_version=B1_VERSION)]
     sev = "warn" if _allowed(t, img, txt) else "info"
-    return [make_check(CAT_ID, "description", sev, evidence, f"Danh mục chưa khớp ảnh và mô tả. {_suggest(names[0])}",
+    return [make_check(CAT_ID, "description", sev, evidence, f"Danh mục chưa khớp ảnh và tên. {_suggest(names[0])}",
                        model_version=B1_VERSION)]

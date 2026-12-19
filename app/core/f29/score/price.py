@@ -1,4 +1,5 @@
 import bisect
+import re
 import json
 import math
 import threading
@@ -45,6 +46,11 @@ def product_price(variants: list[dict]) -> float | None:
     prices = [to_float(v.get("retail_price")) for v in variants if v.get("is_active") is not False]
     prices = sorted(p for p in prices if p and p > 0)
     return prices[len(prices) // 2] if prices else None
+
+
+def shown_category(product: dict) -> str | None:
+    name = category_of(product)
+    return None if name is None or re.fullmatch(r"[0-9a-fA-F]{24}", name) else name
 
 
 def category_of(product: dict) -> str | None:
@@ -140,14 +146,16 @@ def trim(logs: list) -> list:
     return [x for x in logs if lo <= x <= hi]
 
 
-def _peers(live_db, product: dict, min_n: int) -> list:
+def _peers(live_db, product: dict, min_n: int) -> tuple[list, str]:
     cat = category_of(product)
     if not cat:
-        return []
+        return [], "category"
     me, my_shop, index, k = product.get("_id"), product.get("shop_id"), platform_index(live_db), kind(product)
     others = lambda items: [it for it in items if it[0] != me and (not my_shop or it[1] != my_shop)]
     items, group = others(index["cat"].get((k, cat), [])), group_of(cat)
-    return items if len(items) >= min_n or not group else others(index["group"].get((k, group), []))
+    if len(items) >= min_n or not group:
+        return items, "category"
+    return others(index["group"].get((k, group), [])), "group"
 
 
 def _empty(state: str, n: int = 0) -> dict:
@@ -159,7 +167,7 @@ def position(live_db, product: dict, price: float | None) -> dict:
         return _empty("seller_missing")
     params = text_rules.price_params()
     factor = text_rules.material_price_factor(text_rules.materials_of(product))
-    peers = _peers(live_db, product, params["min_peers"])
+    peers, level = _peers(live_db, product, params["min_peers"])
     logs = trim(sorted(math.log(it[2] / text_rules.material_price_factor(it[3])) for it in peers))
     n = len(logs)
     if n < params["min_peers"]:
@@ -167,7 +175,7 @@ def position(live_db, product: dict, price: float | None) -> dict:
     x = math.log(price / factor)
     pct = 100 * (bisect.bisect_left(logs, x) + bisect.bisect_right(logs, x)) / (2 * n)
     q = quantiles(logs, n=10, method="inclusive")
-    return {"state": "scored", "pct": pct, "n": n, "factor": factor,
+    return {"state": "scored", "pct": pct, "n": n, "factor": factor, "level": level,
             "confidence": round(min(1.0, n / params["full_n"]), 2),
             "p10": round_price(math.exp(q[0]) * factor), "p90": round_price(math.exp(q[8]) * factor)}
 

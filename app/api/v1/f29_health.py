@@ -11,8 +11,7 @@ from app.api.v1._template import CurrentShop, forbidden, insufficient, not_found
 from app.core.f29 import feedback
 from app.core.f29.score.calculator import HealthScoreCalculator
 from app.core.f29.constants import MODEL_VERSION
-from app.core.f29.score import draft
-from app.core.f29.score.preview import preview_health
+from app.core.f29.score import draft, whatif
 
 router = APIRouter()
 NO_SHOP = "Cần cấu hình gian hàng trước khi xem độ hoàn thiện trang sản phẩm"
@@ -20,6 +19,9 @@ NO_WEIGHTS = "Độ hoàn thiện trang sản phẩm đang được cập nhật
 NO_SAVE_FEEDBACK = "Chưa lưu được phản hồi, vui lòng thử lại."
 _REFRESHING: set[str] = set()
 _LOCK = threading.Lock()
+_INFLIGHT: dict[str, threading.Event] = {}
+_RESULTS: dict[str, Optional[dict]] = {}
+WAIT_SECONDS = 40
 
 
 def _compute_and_save(calc: HealthScoreCalculator, id: str) -> Optional[dict]:
@@ -30,6 +32,26 @@ def _compute_and_save(calc: HealthScoreCalculator, id: str) -> Optional[dict]:
         except Exception as e:
             print(f"[f29_health save] {type(e).__name__}: {e}", flush=True)
     return result
+
+
+def _compute_once(calc: HealthScoreCalculator, id: str) -> Optional[dict]:
+    with _LOCK:
+        event = _INFLIGHT.get(id)
+        leader = event is None
+        if leader:
+            event = _INFLIGHT[id] = threading.Event()
+    if not leader:
+        event.wait(WAIT_SECONDS)
+        return _RESULTS.get(id) or calc.stored_result(id, True)
+    try:
+        result = _compute_and_save(calc, id)
+        _RESULTS[id] = result
+        return result
+    finally:
+        event.set()
+        with _LOCK:
+            _INFLIGHT.pop(id, None)
+            _RESULTS.pop(id, None)
 
 
 def _refresh(id: str) -> None:
@@ -65,6 +87,14 @@ def _kiem_quyen_listing(id: str, shop_id: str) -> None:
 DRAFT_IMAGE_BUDGET = 8.0
 
 
+class DraftVariant(BaseModel):
+    retail_price: Optional[float] = Field(default=None, ge=0, le=1e10)
+    stock_quantity: int = Field(default=0, ge=0, le=10_000_000)
+    is_active: bool = True
+    color: Optional[str] = Field(default=None, max_length=60)
+    size: Optional[str] = Field(default=None, max_length=40)
+
+
 class HealthDraftBody(BaseModel):
     title: str = Field(min_length=1, max_length=200)
     description: str = Field(default="", max_length=5000)
@@ -73,13 +103,17 @@ class HealthDraftBody(BaseModel):
     category: str = Field(default="", max_length=80)
     price: Optional[float] = Field(default=None, ge=0, le=1e10)
     image_urls: List[str] = Field(default_factory=list, max_length=8)
+    product_type: Optional[str] = Field(default=None, max_length=40)
+    variants: Optional[List[DraftVariant]] = Field(default=None, max_length=200)
 
 
-class HealthPreviewBody(BaseModel):
-    n_images: Optional[float] = Field(default=None, ge=0, le=50)
-    description_length: Optional[float] = Field(default=None, ge=0, le=20000)
-    n_tags: Optional[float] = Field(default=None, ge=0, le=50)
-    price: Optional[float] = Field(default=None, ge=0, le=1e10)
+class WhatIfBody(BaseModel):
+    images_add: int = Field(default=0, ge=0, le=10)
+    words_add: int = Field(default=0, ge=0, le=1000)
+    tags_fill: bool = False
+    add_size: bool = False
+    add_material: bool = False
+    fix_not_title: bool = False
 
 
 class HealthFeedbackBody(BaseModel):
@@ -118,7 +152,7 @@ def health_score(id: str, background: BackgroundTasks, shop_id: str = CurrentSho
     try:
         result = stored.result()
         if result is None:
-            result = _compute_and_save(calc, id)
+            result = _compute_once(calc, id)
         elif result.get("stale"):
             background.add_task(_refresh, id)
     except Exception as e:
@@ -144,7 +178,7 @@ def health_feedback(id: str, body: HealthFeedbackBody, shop_id: str = CurrentSho
 
     try:
         calc = HealthScoreCalculator()
-        result = calc.stored_result(id)
+        result = calc.stored_result(id, True)
         if result is None or "error" in result:
             result = calc.calculate(id)
     except Exception as e:
@@ -164,27 +198,30 @@ def health_feedback(id: str, body: HealthFeedbackBody, shop_id: str = CurrentSho
     return ok({"image_url": body.image_url, "verdict": body.verdict}, meta)
 
 
-@router.post("/api/analytics/listings/{id}/health/preview", tags=["F29 · Hạt"])
-def health_preview(id: str, body: HealthPreviewBody, shop_id: str = CurrentShop):
+@router.post("/api/analytics/listings/{id}/health/whatif", tags=["F29 · Hạt"])
+def health_whatif(id: str, body: WhatIfBody, shop_id: str = CurrentShop):
     meta_args = dict(scope="listing", scope_id=id, database="vietcraft", mode="live")
     if not la_shop_live(shop_id):
         return insufficient(NO_SHOP, build_meta(**meta_args))
 
     _kiem_quyen_listing(id, shop_id)
+    id = str(ObjectId(id))
 
     try:
-        result = preview_health(HealthScoreCalculator(), id, body.model_dump())
+        calc = HealthScoreCalculator()
+        result = calc.stored_result(id, True)
+        if result is None:
+            result = _compute_once(calc, id)
     except Exception as e:
-        print(f"[f29_health] {type(e).__name__}: {e}", flush=True)
-        return insufficient("Hệ thống chưa thể tính điểm xem trước, vui lòng thử lại sau.", build_meta(**meta_args))
+        print(f"[f29_health whatif] {type(e).__name__}: {e}", flush=True)
+        return insufficient("Hệ thống chưa thể chấm thử cho sản phẩm này, vui lòng thử lại sau.", build_meta(**meta_args))
     if result is None:
-        return insufficient("Không đủ dữ liệu để chấm điểm sản phẩm này", build_meta(**meta_args))
+        not_found("listing")
     if "error" in result:
         return insufficient(NO_WEIGHTS, build_meta(**meta_args))
 
-    meta = build_meta(model_version=result["model_version"], collection="products",
-                      attributed_to_live_shop=True, **meta_args)
-    return ok(result, meta)
+    meta = build_meta(model_version=MODEL_VERSION, collection="products", attributed_to_live_shop=True, **meta_args)
+    return ok(whatif.simulate(result, body.model_dump()), meta)
 
 
 @router.post("/api/analytics/listings/{id}/sync", tags=["F29 · Hạt"])
@@ -222,10 +259,11 @@ def health_draft(body: HealthDraftBody, shop_id: str = CurrentShop):
     meta_args = dict(scope="draft", scope_id=None, database="vietcraft", mode="live")
     if not la_shop_live(shop_id):
         return insufficient(NO_SHOP, build_meta(**meta_args))
-    product = draft.product(body.title, body.description, body.tags, body.materials, body.category,
-                            body.image_urls, shop_id)
+    product = {**draft.product(body.title, body.description, body.tags, body.materials, body.category,
+                               body.image_urls, shop_id), "product_type": body.product_type}
+    rows = [v.model_dump() for v in body.variants] if body.variants is not None else draft.variants(body.price)
     try:
-        result = HealthScoreCalculator().calculate_draft(product, draft.variants(body.price), DRAFT_IMAGE_BUDGET)
+        result = HealthScoreCalculator().calculate_draft(product, rows, DRAFT_IMAGE_BUDGET)
     except Exception as e:
         print(f"[f29_health draft] {type(e).__name__}: {e}", flush=True)
         return insufficient("Hệ thống chưa thể chấm thử bản nháp, vui lòng thử lại sau.", build_meta(**meta_args))

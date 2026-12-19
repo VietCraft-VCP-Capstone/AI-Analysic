@@ -6,23 +6,27 @@ from bson import ObjectId
 
 from app.api.v1._live import LOC_SP_THAT
 from app.core.f29 import constants
-from app.core.f29.constants import LABELS, MIN_CATEGORY_SAMPLE, desc_words, review_score
+from app.core.f29.constants import LABELS, desc_words, review_score
 from app.core.f29.score import search_cache
 from app.core.f29.score.price import category_of, price_sub
 from app.core.f29.score.scoring import DESC_INFO, normalize_image
 from app.core.f29.score.text_rules import has_material, material_conflict, mentions
+from app.core.f29.shared.normalize import canon, fold
 
 
 DEFAULT_DIMS = {"length": 10, "width": 10, "height": 10}
 DEFAULT_WEIGHT_G = 500
 CARE = re.compile(r"\b(?:giặt|bảo quản|care|wash)\b", re.IGNORECASE)
 
-SIZE_KEYWORDS = [
-    r"\bsize\b", r"\bkích thước\b", r"\bkích cỡ\b", r"\bbảng size\b", r"\bsố đo\b",
-    r"\bchiều dài\b", r"\bchiều rộng\b", r"\bvòng ngực\b", r"\bvòng eo\b", r"\bfit\b",
-    r"\boversize\b", r"\bfreesize\b", r"\bfree size\b", r"\b\d+\s*(?:cm|kg)\b",
-    r"\b(?:xs|s|m|l|xl|xxl|2xl|3xl)\b"
-]
+SIZES = r"(?:xxs|xs|s|m|l|xl|xxl|xxxl|\d?xl)"
+ACCENTED_SIZE = re.compile(rf"\bcỡ\s*:?\s*(?:{SIZES}|\d{{1,3}})\b")
+SIZE_PATTERNS = [re.compile(p) for p in (
+    r"\b(?:size|bang size|kich thuoc|kich co|so do|chieu (?:dai|rong|cao|ngang)|vong (?:nguc|eo|mong|co|tay)"
+    r"|duong kinh|dung tich|free ?size)\b",
+    rf"\bsize\s*(?:{SIZES}|\d{{1,3}})\b",
+    rf"\b{SIZES}(?:\s+{SIZES})+\b",
+    r"\b\d+(?:[.,]\d+)?(?:\s*x\s*\d+(?:[.,]\d+)?){0,2}\s*(?:mm|cm|m|kg|g|ml|l|inch)\b",
+)]
 
 
 def median_of(values: List[float]) -> float:
@@ -39,7 +43,8 @@ def image_count(product: Dict[str, Any]) -> int:
     return len({normalize_image(u) for u in image_urls(product)} - {""})
 
 
-CATALOG_FIELDS = dict.fromkeys(("images", "description", "tags", "tag_ids", "categories", "category_ids"), 1)
+CATALOG_FIELDS = dict.fromkeys(("images", "description", "tags", "tag_ids", "categories", "category_ids",
+                                "title", "materials", "dimensions_cm", "weight_g"), 1)
 
 
 def catalog(live_db) -> List[Dict[str, Any]]:
@@ -52,22 +57,16 @@ def _first(p: Dict[str, Any], key: str) -> Any:
     return v[0] if isinstance(v, list) and v else None
 
 
-def _peers(live_db, product: Dict[str, Any]) -> Tuple[List[Dict[str, Any]], bool]:
-    category = category_of(product)
-    everyone = [p for p in catalog(live_db) if p["_id"] != product.get("_id")]
-    if category is not None:
-        peers = [p for p in everyone if _first(p, "categories") == category]
-        cat_id = ObjectId(category) if ObjectId.is_valid(category) else category
-        peers = peers or [p for p in everyone if _first(p, "category_ids") == cat_id]
-        if len(peers) >= MIN_CATEGORY_SAMPLE:
-            return peers, True
-    return everyone, False
+def _peers(live_db, product: Dict[str, Any]) -> Tuple[List[Dict[str, Any]], str]:
+    from app.core.f29.score.peers import comparison_set
+    level, peers = comparison_set(product, [p for p in catalog(live_db) if p["_id"] != product.get("_id")])
+    return peers, level
 
 
-def peer_medians(live_db, product: Dict[str, Any]) -> Tuple[float, float, bool]:
-    peers, in_category = _peers(live_db, product)
+def peer_medians(live_db, product: Dict[str, Any]) -> Tuple[float, float, str]:
+    peers, level = _peers(live_db, product)
     return (median_of([image_count(p) for p in peers]),
-            median_of([desc_words(p.get("description")) for p in peers]), in_category)
+            median_of([desc_words(p.get("description")) for p in peers]), level)
 
 
 def has_size(product: Dict[str, Any], text: str) -> bool:
@@ -76,7 +75,8 @@ def has_size(product: Dict[str, Any], text: str) -> bool:
         return True
     if weight and weight != DEFAULT_WEIGHT_G:
         return True
-    return any(re.search(p, text, re.IGNORECASE) for p in SIZE_KEYWORDS)
+    folded = fold(text)
+    return bool(ACCENTED_SIZE.search(canon(text))) or any(p.search(folded) for p in SIZE_PATTERNS)
 
 
 def _row(key: str, state: str, sub: Optional[float], method: str, reason: str,
@@ -102,7 +102,7 @@ def imperfect_count(images: List[Dict[str, Any]]) -> int:
     return count
 
 
-def image_row(analysis: Dict[str, Any], median_images: float, in_category: bool = False) -> Dict[str, Any]:
+def image_row(analysis: Dict[str, Any], median_images: float, level: str = "all") -> Dict[str, Any]:
     state, useful = analysis["state"], analysis["useful"]
     if state == "seller_missing":
         return _row("image", state, 0.0, "heuristic", "Chưa có ảnh")
@@ -122,16 +122,16 @@ def image_row(analysis: Dict[str, Any], median_images: float, in_category: bool 
         sub = min(1, useful / target) * 100
     if unanalyzed:
         reason += f" ({unanalyzed} ảnh chưa phân tích được, tạm tính theo đường dẫn)"
-    evidence.update(target=target, median=median_images, in_category=in_category)
+    evidence.update(target=target, median=median_images, level=level)
     return _row("image", "scored", sub, "heuristic", reason, evidence)
 
 
-def description_row(product: Dict[str, Any], median_words: float, in_category: bool = False) -> Dict[str, Any]:
+def description_row(product: Dict[str, Any], median_words: float, level: str = "all") -> Dict[str, Any]:
     raw = product.get("description")
     text = raw.strip() if isinstance(raw, str) else ""
     if not text:
         return _row("description", "seller_missing", 0.0, "rule", "Chưa có mô tả",
-                    {"median_words": median_words, "in_category": in_category})
+                    {"median_words": median_words, "level": level})
     checks = {
         "words": desc_words(text) >= median_words,
         "size": has_size(product, text),
@@ -139,7 +139,7 @@ def description_row(product: Dict[str, Any], median_words: float, in_category: b
         "not_title": text.lower() != str(product.get("title") or "").strip().lower(),
     }
     passed = sum(checks[k] for k in DESC_INFO)
-    evidence = {"checks": checks, "median_words": median_words, "in_category": in_category,
+    evidence = {"checks": checks, "median_words": median_words, "level": level,
                 "words": desc_words(text), "care": bool(CARE.search(text))}
     return _row("description", "scored", passed / len(DESC_INFO) * 100, "rule",
                 f"Có {passed}/{len(DESC_INFO)} thông tin: kích thước, chất liệu, không chép tên", evidence)
@@ -219,19 +219,16 @@ def price_row(pos: Dict[str, Any], reasons=()) -> Dict[str, Any]:
         return _row("price", state, 0.0, "rule", "Chưa có giá bán")
     if state == "not_applicable":
         return _row("price", state, None, "rule", "Chưa đủ sản phẩm cùng loại để so giá", {"peers": pos["n"]})
-    evidence = {k: pos[k] for k in ("pct", "n", "factor", "confidence", "p10", "p90")} | {"reasons": list(reasons)}
+    evidence = {k: pos.get(k) for k in ("pct", "n", "factor", "confidence", "p10", "p90", "level")} | {"reasons": list(reasons)}
     return _row("price", "scored", price_sub(pos["pct"], reasons, pos["confidence"]), "rule",
                 price_reason(pos["pct"], pos["n"], pos["factor"]), evidence)
 
 
 REASONS = {
-    "process": ("làm tay", "thủ công", "handmade", "chạm khắc", "chạm tay", "khắc tay", "đan tay", "thêu tay",
-                "vẽ tay", "dệt tay", "nung thủ công"),
-    "origin": ("làng nghề", "bát tràng", "vạn phúc", "chu đậu", "phù lãng", "bàu trúc", "kim bồng", "nghệ nhân",
-               "xuất xứ"),
-    "warranty": ("bảo hành", "chứng nhận", "kiểm định", "ocop"),
+    "process": ("làm tay", "thủ công", "handmade", "hand made", "hand painted", "chạm khắc", "chạm tay", "khắc tay",
+                "đan tay", "thêu tay", "vẽ tay", "dệt tay", "nung thủ công", "mỹ nghệ"),
+    "origin": ("làng nghề", "bát tràng", "vạn phúc", "chu đậu", "phù lãng", "bàu trúc", "kim bồng", "nghệ nhân", "ocop"),
 }
-MEASURE = re.compile(r"\b\d+(?:[.,]\d+)?\s*(?:mm|cm|m|g|kg|ml|l)\b", re.IGNORECASE)
 
 
 def _text(product: Dict[str, Any], duplicate: bool) -> str:
@@ -241,7 +238,4 @@ def _text(product: Dict[str, Any], duplicate: bool) -> str:
 
 def price_reasons(product: Dict[str, Any], duplicate: bool = False) -> List[str]:
     text = _text(product, duplicate)
-    found = [k for k, terms in REASONS.items() if mentions(text, terms)]
-    if has_size(product, "") or MEASURE.search(text):
-        found.append("size")
-    return found
+    return [k for k, terms in REASONS.items() if mentions(text, terms)]

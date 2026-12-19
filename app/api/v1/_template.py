@@ -130,6 +130,12 @@ def insufficient(reason: str, meta: Optional[Dict[str, Any]] = None) -> Dict[str
     return {"data": None, "meta": meta, "error": None}
 
 
+def insufficient_with(data: Dict[str, Any], reason: str, meta: Dict[str, Any]) -> Dict[str, Any]:
+    out = insufficient(reason, meta)
+    out["data"] = data
+    return out
+
+
 def mart_not_ready(collection: str) -> None:
     """503 — job chưa chạy lần nào, bảng rỗng.
 

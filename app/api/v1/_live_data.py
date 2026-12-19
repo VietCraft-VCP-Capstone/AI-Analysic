@@ -1,4 +1,6 @@
-from collections import defaultdict
+import threading
+import time
+from collections import Counter, defaultdict
 from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, Iterable, List, Optional
 
@@ -47,10 +49,32 @@ def bat_dau(ngay: str) -> datetime:
     return datetime.fromisoformat(ngay).replace(tzinfo=GIO_VN).astimezone(timezone.utc)
 
 
+CATALOG_TTL = 300
+_CATALOG: Dict[str, Any] = {"at": None, "rows": []}
+_CATALOG_LOCK = threading.Lock()
+
+
+def clear_catalog() -> None:
+    with _CATALOG_LOCK:
+        _CATALOG.update(at=None, rows=[])
+
+
 def san_pham_that() -> List[Dict[str, Any]]:
-    return list(db_live()["products"].find(
-        LOC_SP_THAT, {"shop_id": 1, "title": 1, "categories": 1, "tags": 1,
-                      "average_rating": 1, "rating_count": 1}))
+    with _CATALOG_LOCK:
+        now = time.monotonic()
+        if _CATALOG["at"] is None or now - _CATALOG["at"] >= CATALOG_TTL:
+            rows = list(db_live()["products"].find(
+                LOC_SP_THAT, {"shop_id": 1, "title": 1, "categories": 1, "tags": 1,
+                              "average_rating": 1, "rating_count": 1, "created_at": 1}))
+            _CATALOG.update(at=now, rows=rows)
+        return list(_CATALOG["rows"])
+
+
+def dac_diem(ids: Iterable[str]) -> Dict[str, Dict[str, Any]]:
+    docs = db_live()["products"].find(
+        {"_id": {"$in": [oid(i) for i in ids]}},
+        {"title": 1, "images": 1, "description": 1, "tags": 1, "materials": 1, "dimensions_cm": 1, "weight_g": 1})
+    return {str(d["_id"]): d for d in docs}
 
 
 def danh_muc(p: Dict[str, Any]) -> Optional[str]:
@@ -63,8 +87,47 @@ def su_kien(ids: Iterable[Any], tu: datetime) -> List[Dict[str, Any]]:
         {"product_id": 1, "event_type": 1, "created_at": 1}))
 
 
-def don_hang(tu: datetime, shop_id: Any = None, da_tra_tien: bool = False) -> List[Dict[str, Any]]:
+def dem_su_kien(ids: Iterable[Any], tu: datetime) -> Dict[str, Dict[str, int]]:
+    rows = db_live()["product_events"].aggregate([
+        {"$match": {"product_id": {"$in": [oid(i) for i in ids]}, "created_at": {"$gte": tu}}},
+        {"$group": {"_id": {"p": "$product_id", "t": "$event_type"}, "n": {"$sum": 1}}}])
+    out: Dict[str, Dict[str, int]] = defaultdict(lambda: {"views": 0, "carts": 0})
+    for r in rows:
+        out[str(r["_id"]["p"])]["views" if r["_id"]["t"] == "view" else "carts"] += r["n"]
+    return out
+
+
+def dem_view_theo_ngay(ids: Iterable[Any], tu: datetime) -> Counter:
+    rows = db_live()["product_events"].aggregate([
+        {"$match": {"product_id": {"$in": [oid(i) for i in ids]}, "created_at": {"$gte": tu}, "event_type": "view"}},
+        {"$group": {"_id": {"p": "$product_id",
+                            "d": {"$dateToString": {"format": "%Y-%m-%d", "date": "$created_at", "timezone": "+07:00"}}},
+                    "n": {"$sum": 1}}}])
+    return Counter({(str(r["_id"]["p"]), r["_id"]["d"]): r["n"] for r in rows})
+
+
+def dem_don(ids: Iterable[Any], tu: datetime) -> Dict[str, int]:
+    oids = [oid(i) for i in ids]
+    rows = db_live()["orders"].aggregate([
+        {"$match": {**DON_HOP_LE, "created_at": {"$gte": tu}, "items.product_id": {"$in": oids}}},
+        {"$unwind": "$items"},
+        {"$match": {"items.product_id": {"$in": oids}}},
+        {"$group": {"_id": {"o": "$_id", "p": "$items.product_id"}}},
+        {"$group": {"_id": "$_id.p", "n": {"$sum": 1}}}])
+    return {str(r["_id"]): r["n"] for r in rows}
+
+
+def tong_pheu(ids: Iterable[Any], tu: datetime) -> Dict[str, Dict[str, float]]:
+    ids = {str(i) for i in ids}
+    events, orders = dem_su_kien(ids, tu), dem_don(ids, tu)
+    return defaultdict(lambda: {"views": 0, "carts": 0, "orders": 0},
+                       {i: {**events.get(i, {"views": 0, "carts": 0}), "orders": orders.get(i, 0)} for i in ids})
+
+
+def don_hang(tu: datetime, shop_id: Any = None, da_tra_tien: bool = False, san_pham=None) -> List[Dict[str, Any]]:
     loc: Dict[str, Any] = {**DON_HOP_LE, "created_at": {"$gte": tu}}
+    if san_pham is not None:
+        loc["items.product_id"] = {"$in": [oid(i) for i in san_pham]}
     if shop_id is not None:
         loc["shop_id"] = oid(shop_id)
     if da_tra_tien:
@@ -77,21 +140,6 @@ def _dong_hang(don: Dict[str, Any], ids: set) -> List[Dict[str, Any]]:
     return [it for it in don.get("items") or [] if str(it.get("product_id")) in ids]
 
 
-def tong_theo_san_pham(ids: Iterable[Any], tu: datetime) -> Dict[str, Dict[str, float]]:
-    ids = {str(i) for i in ids}
-    ra: Dict[str, Dict[str, float]] = defaultdict(
-        lambda: {"views": 0, "carts": 0, "orders": 0, "units": 0, "revenue_vnd": 0})
-    for e in su_kien(ids, tu):
-        ra[str(e["product_id"])]["views" if e["event_type"] == "view" else "carts"] += 1
-    for d in don_hang(tu):
-        dong = _dong_hang(d, ids)
-        for pid in {str(it["product_id"]) for it in dong}:
-            ra[pid]["orders"] += 1
-        for it in dong:
-            sl = int(it.get("quantity") or 1)
-            ra[str(it["product_id"])]["units"] += sl
-            ra[str(it["product_id"])]["revenue_vnd"] += (_so(it.get("retail_price")) or 0) * sl
-    return ra
 
 
 def chuoi_ngay(ids: Iterable[Any], ngay: List[str]) -> Dict[str, Dict[str, int]]:
@@ -102,7 +150,7 @@ def chuoi_ngay(ids: Iterable[Any], ngay: List[str]) -> Dict[str, Dict[str, int]]
         d = ngay_vn(e.get("created_at"))
         if d in ra:
             ra[d]["views" if e["event_type"] == "view" else "carts"] += 1
-    for don in don_hang(tu):
+    for don in don_hang(tu, san_pham=ids):
         dong, d = _dong_hang(don, ids), ngay_vn(don.get("created_at"))
         if dong and d in ra:
             ra[d]["orders"] += 1
