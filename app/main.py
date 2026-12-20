@@ -123,6 +123,16 @@ async def lifespan(app: FastAPI):
     import threading
     threading.Thread(target=warm_f29, daemon=True).start()
 
+    def warm_cccd_ocr():
+        try:
+            from app.services.cccd_ocr_service import warm_up
+            warm_up()
+            ra("  [OK] OCR CCCD: da nap san model.")
+        except Exception as e:
+            ra(f"  [!] OCR CCCD warm-up loi: {type(e).__name__}: {e}")
+
+    threading.Thread(target=warm_cccd_ocr, daemon=True).start()
+
     try:
         from app.core.response_cache import start_refresher
         if start_refresher():
