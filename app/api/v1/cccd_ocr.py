@@ -6,6 +6,7 @@ from typing import Optional
 from fastapi import APIRouter, Depends, File, Form, Header, HTTPException, UploadFile
 
 from app.services.cccd_ocr_service import scan_cccd
+from app.services.ocr_gate import OcrBusy, ocr_gate
 
 logger = logging.getLogger("cccd_ocr_api")
 
@@ -103,7 +104,15 @@ def ocr_cccd(
     logger.info(f"OCR CCCD request: side={side}, size={len(image_bytes)} bytes, type={content_type}")
 
     try:
-        result = scan_cccd(image_bytes, side=side)
+        with ocr_gate.slot():
+            result = scan_cccd(image_bytes, side=side)
+    except OcrBusy:
+        logger.warning("OCR CCCD busy: side=%s", side)
+        raise HTTPException(
+            status_code=503,
+            headers={"Retry-After": "5"},
+            detail={"error": "ocr_busy", "message": "Hệ thống quét đang bận. Vui lòng thử lại sau ít giây."},
+        )
     except Exception as e:
         # Không log nội dung lỗi chi tiết (có thể chứa dữ liệu CCCD), không trả tên exception cho client
         logger.error("OCR CCCD failed: %s", type(e).__name__)

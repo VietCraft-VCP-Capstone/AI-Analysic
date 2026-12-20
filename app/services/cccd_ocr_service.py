@@ -40,6 +40,18 @@ def _get_reader():
     return _reader
 
 
+MAX_IMAGE_SIDE = 1600
+DETECT_CANVAS = 960
+
+
+def _read_text(img):
+    return _get_reader().readtext(img, canvas_size=DETECT_CANVAS)
+
+
+def warm_up() -> None:
+    _read_text(np.full((600, 960, 3), 255, np.uint8))
+
+
 # ── Mã tỉnh/thành phố (3 số đầu CCCD) theo Thông tư 07/2016/TT-BCA ─────────
 VALID_PROVINCE_CODES = {
     "001", "002", "004", "006", "008", "010", "011", "012", "014", "015",
@@ -576,8 +588,8 @@ def _load_image(image_bytes: bytes):
     if img is None:
         return None, "Không thể đọc file ảnh. Vui lòng tải lên ảnh định dạng JPG, PNG hoặc WebP."
     h, w = img.shape[:2]
-    if max(h, w) > 2048:
-        scale = 2048.0 / max(h, w)
+    if max(h, w) > MAX_IMAGE_SIDE:
+        scale = MAX_IMAGE_SIDE / max(h, w)
         img = cv2.resize(img, (max(1, int(w * scale)), max(1, int(h * scale))), interpolation=cv2.INTER_AREA)
     return img, None
 
@@ -663,7 +675,7 @@ def scan_cccd(image_bytes: bytes, side: str = "front") -> Dict[str, Any]:
 
     quality = check_image_quality(img)
     screen_check = detect_screen_capture(img)
-    ocr_results = _get_reader().readtext(img)
+    ocr_results = _read_text(img)
     texts = [item[1] for item in ocr_results]
     layout = detect_cccd_layout(texts, side=side)
     ocr_data = parse_front_cccd(ocr_results) if side == "front" else parse_back_cccd(ocr_results)
