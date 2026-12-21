@@ -9,6 +9,7 @@ if str(ROOT_DIR) not in sys.path:
 
 from app.api.v1._live import LOC_SP_THAT, _so, db_live
 from app.api.v1._live_data import DON_HOP_LE, GIO_VN, _tien_don, ngay_vn, su_kien
+from app.api.v1._live_listing import CHE_DO_SU_KIEN
 from app.api.v1._mart import phan_tram_thay_doi, tien, ty_le_chuyen_doi
 from app.api.v1._template import build_meta, insufficient, ok
 
@@ -129,6 +130,7 @@ def overview_live(shop_id: str, so_ngay: int, time_range: str, to_date: Optional
 
         return ok({
             "range": "year",
+            "event_mode": CHE_DO_SU_KIEN,
             "from": f"{nam_moc}-01-01",
             "to": f"{nam_moc}-12-31" if nam_moc < datetime.now(GIO_VN).year else den_dt.date().isoformat(),
             "anchored_to_latest_data": anchored,
@@ -203,6 +205,7 @@ def overview_live(shop_id: str, so_ngay: int, time_range: str, to_date: Optional
 
     return ok({
         "range": time_range,
+        "event_mode": CHE_DO_SU_KIEN,
         "from": tu.date().isoformat(),
         "to": den.date().isoformat(),
         "anchored_to_latest_data": anchored,
